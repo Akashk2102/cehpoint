@@ -1,0 +1,98 @@
+import uuid
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AlreadyExpiredError, UnknownCategoryError
+from app.db.session import SessionFactory
+from app.models import AuditLog, Embedding, Event, RetentionPolicy, Subject
+from app.schemas.memory import EventCreate
+from app.services.embedder import Embedder
+
+
+class MemoryWriter:
+    def __init__(self, sessions: SessionFactory, embedder: Embedder) -> None:
+        self._sessions = sessions
+        self._embedder = embedder
+
+    async def write(self, items: Sequence[EventCreate], actor: str) -> list[Event]:
+        """Save events with their embeddings and audit entries: either all of them or none."""
+        # Embedding is the slow part, so it happens before a database connection is taken.
+        vectors = await self._embedder.embed([item.content for item in items])
+        now = datetime.now(UTC)
+
+        async with self._sessions.begin() as session:
+            policies = {
+                policy.category: policy for policy in await session.scalars(select(RetentionPolicy))
+            }
+            subject_ids: dict[str, uuid.UUID] = {}
+            events = []
+            for item in items:
+                if item.subject_ref not in subject_ids:
+                    subject_ids[item.subject_ref] = await self._ensure_subject(session, item)
+                events.append(self._build_event(item, subject_ids[item.subject_ref], policies, now))
+            session.add_all(events)
+            await session.flush()
+
+            for event, vector in zip(events, vectors, strict=True):
+                session.add(
+                    Embedding(
+                        subject_id=event.subject_id,
+                        event_id=event.id,
+                        model_name=self._embedder.model_name,
+                        vector=vector,
+                    )
+                )
+                session.add(
+                    AuditLog(
+                        action="event.created",
+                        trigger_type="manual",
+                        actor=actor,
+                        subject_id=event.subject_id,
+                        details={"event_id": str(event.id), "category": event.category},
+                    )
+                )
+        return events
+
+    @staticmethod
+    async def _ensure_subject(session: AsyncSession, item: EventCreate) -> uuid.UUID:
+        # Safe when two requests introduce the same person at the same moment.
+        await session.execute(
+            insert(Subject)
+            .values(external_ref=item.subject_ref, display_name=item.subject_name)
+            .on_conflict_do_nothing(index_elements=[Subject.external_ref])
+        )
+        return (
+            await session.scalars(
+                select(Subject.id).where(Subject.external_ref == item.subject_ref)
+            )
+        ).one()
+
+    @staticmethod
+    def _build_event(
+        item: EventCreate,
+        subject_id: uuid.UUID,
+        policies: dict[str, RetentionPolicy],
+        now: datetime,
+    ) -> Event:
+        policy = policies.get(item.category)
+        if policy is None:
+            raise UnknownCategoryError(item.category, list(policies))
+        occurred_at = item.occurred_at or now
+        expires_at = occurred_at + timedelta(days=policy.ttl_days)
+        if expires_at <= now:
+            raise AlreadyExpiredError(item.category, policy.ttl_days)
+        return Event(
+            subject_id=subject_id,
+            category=item.category,
+            session_id=item.session_id,
+            content=item.content,
+            event_metadata=item.metadata,
+            source=item.source,
+            importance=item.importance,
+            occurred_at=occurred_at,
+            expires_at=expires_at,
+        )

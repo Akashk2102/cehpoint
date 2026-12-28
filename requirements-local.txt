@@ -1,0 +1,3 @@
+# Only for running without Docker: ships PostgreSQL 16 + pgvector binaries for scripts/local_db.py.
+-r requirements-dev.txt
+pixeltable-pgserver==0.7.2

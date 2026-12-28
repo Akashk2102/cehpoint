@@ -1,0 +1,23 @@
+from fastapi import APIRouter, status
+
+from app.api.dependencies import RecallDep, WriterDep
+from app.schemas.memory import EventCreate, EventCreated, RecallRequest, RecallResponse
+
+router = APIRouter(prefix="/api/v1", tags=["memory"])
+
+
+@router.post("/events", status_code=status.HTTP_201_CREATED, summary="Remember something")
+async def create_event(body: EventCreate, writer: WriterDep) -> EventCreated:
+    [event] = await writer.write([body], actor="api")
+    return EventCreated(
+        event_id=event.id,
+        subject_id=event.subject_id,
+        category=event.category,
+        occurred_at=event.occurred_at,
+        expires_at=event.expires_at,
+    )
+
+
+@router.post("/recall", summary="Find the most relevant memories, with a score breakdown")
+async def recall(body: RecallRequest, service: RecallDep) -> RecallResponse:
+    return await service.recall(body)

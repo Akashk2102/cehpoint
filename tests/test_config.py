@@ -1,0 +1,26 @@
+import pytest
+from pydantic import ValidationError
+
+from app.core.config import Settings
+
+
+def build(**overrides) -> Settings:
+    values = {"postgres_password": "example", **overrides}
+    return Settings(_env_file=None, **values)
+
+
+def test_weights_must_add_up_to_one() -> None:
+    with pytest.raises(ValidationError, match="must add up to 1"):
+        build(weight_meaning=0.9, weight_recency=0.9, weight_importance=0.1)
+
+
+def test_password_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    with pytest.raises(ValidationError, match="postgres_password"):
+        Settings(_env_file=None)
+    with pytest.raises(ValidationError, match="postgres_password"):
+        build(postgres_password="")
+
+
+def test_password_is_hidden_when_settings_are_printed() -> None:
+    assert "s3cret-value" not in repr(build(postgres_password="s3cret-value"))

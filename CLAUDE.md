@@ -1,0 +1,3 @@
+Cehpoint 5-Day Project: Agent memory service with decay, retention and right to erasure.
+Stack: Python + FastAPI + asyncio, PostgreSQL 16 + pgvector, lightweight local CPU embeddings, Docker Compose, clean UI + Python SDK + Sample Agent + Pytest.
+Strict rules: Must install & run cleanly on a fresh computer in <15 min from README.md only. No hardcoded secrets, no placeholder code/UI text, no external paid API keys required. Every recall result must return meaning/recency/importance score parts; DPDP erasure must cascade through summary_source_links and delete events, embeddings, and derived summaries + issue a Deletion Certificate; run 1/5/20-session eval with vs without decay.
