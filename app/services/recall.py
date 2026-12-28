@@ -24,11 +24,12 @@ class RecallService:
     def __init__(self, sessions: SessionFactory, embedder: Embedder, weights: ScoreWeights) -> None:
         self._sessions = sessions
         self._embedder = embedder
-        self._weights = weights
+        self._default_weights = weights
 
     async def recall(self, request: RecallRequest) -> RecallResponse:
         [query_vector] = await self._embedder.embed([request.query])
         now = datetime.now(UTC)
+        weights = request.weights or self._default_weights
         distance = Embedding.vector.cosine_distance(query_vector)
 
         async with self._sessions() as session:
@@ -70,12 +71,12 @@ class RecallService:
                     meaning=scoring.meaning(cosine_distance),
                     recency=scoring.recency(event.occurred_at, now, half_life_days),
                     importance=event.importance,
-                    weights=self._weights,
+                    weights=weights,
                 ),
             )
             for event, half_life_days, cosine_distance in rows
         ]
         memories.sort(key=lambda memory: memory.scores.combined_score, reverse=True)
         return RecallResponse(
-            subject_id=subject_id, weights=self._weights, results=memories[: request.limit]
+            subject_id=subject_id, weights=weights, results=memories[: request.limit]
         )

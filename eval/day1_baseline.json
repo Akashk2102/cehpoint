@@ -1,0 +1,233 @@
+{
+  "name": "Day 1 baseline: no decay job, no consolidation",
+  "quality": {
+    "top_1_accuracy": {
+      "correct": 110,
+      "total": 160,
+      "rate": 0.6875
+    },
+    "top_5_accuracy": {
+      "correct": 154,
+      "total": 160,
+      "rate": 0.9625
+    },
+    "changed_fact_win_rate": {
+      "correct": 45,
+      "total": 65,
+      "rate": 0.6923
+    }
+  },
+  "quality_by_session_count": {
+    "1": {
+      "top_1_accuracy": {
+        "correct": 50,
+        "total": 56,
+        "rate": 0.8929
+      },
+      "top_5_accuracy": {
+        "correct": 56,
+        "total": 56,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 0,
+        "total": 0,
+        "rate": null
+      }
+    },
+    "5": {
+      "top_1_accuracy": {
+        "correct": 33,
+        "total": 56,
+        "rate": 0.5893
+      },
+      "top_5_accuracy": {
+        "correct": 54,
+        "total": 56,
+        "rate": 0.9643
+      },
+      "changed_fact_win_rate": {
+        "correct": 22,
+        "total": 35,
+        "rate": 0.6286
+      }
+    },
+    "20": {
+      "top_1_accuracy": {
+        "correct": 27,
+        "total": 48,
+        "rate": 0.5625
+      },
+      "top_5_accuracy": {
+        "correct": 44,
+        "total": 48,
+        "rate": 0.9167
+      },
+      "changed_fact_win_rate": {
+        "correct": 23,
+        "total": 30,
+        "rate": 0.7667
+      }
+    }
+  },
+  "quality_by_fact": {
+    "case_reference": {
+      "top_1_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "top_5_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 0,
+        "total": 0,
+        "rate": null
+      }
+    },
+    "service": {
+      "top_1_accuracy": {
+        "correct": 8,
+        "total": 20,
+        "rate": 0.4
+      },
+      "top_5_accuracy": {
+        "correct": 15,
+        "total": 20,
+        "rate": 0.75
+      },
+      "changed_fact_win_rate": {
+        "correct": 0,
+        "total": 0,
+        "rate": null
+      }
+    },
+    "contact_time": {
+      "top_1_accuracy": {
+        "correct": 9,
+        "total": 20,
+        "rate": 0.45
+      },
+      "top_5_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 0,
+        "total": 0,
+        "rate": null
+      }
+    },
+    "preferred_language": {
+      "top_1_accuracy": {
+        "correct": 7,
+        "total": 20,
+        "rate": 0.35
+      },
+      "top_5_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 0,
+        "total": 13,
+        "rate": 0.0
+      }
+    },
+    "phone": {
+      "top_1_accuracy": {
+        "correct": 19,
+        "total": 20,
+        "rate": 0.95
+      },
+      "top_5_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 12,
+        "total": 13,
+        "rate": 0.9231
+      }
+    },
+    "city": {
+      "top_1_accuracy": {
+        "correct": 8,
+        "total": 20,
+        "rate": 0.4
+      },
+      "top_5_accuracy": {
+        "correct": 19,
+        "total": 20,
+        "rate": 0.95
+      },
+      "changed_fact_win_rate": {
+        "correct": 8,
+        "total": 13,
+        "rate": 0.6154
+      }
+    },
+    "price_quote": {
+      "top_1_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "top_5_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 13,
+        "total": 13,
+        "rate": 1.0
+      }
+    },
+    "case_status": {
+      "top_1_accuracy": {
+        "correct": 19,
+        "total": 20,
+        "rate": 0.95
+      },
+      "top_5_accuracy": {
+        "correct": 20,
+        "total": 20,
+        "rate": 1.0
+      },
+      "changed_fact_win_rate": {
+        "correct": 12,
+        "total": 13,
+        "rate": 0.9231
+      }
+    }
+  },
+  "recall_latency_ms": {
+    "p50": 13.4,
+    "p95": 18.2,
+    "covers": "embedding, search and ranking, one request at a time, without HTTP"
+  },
+  "setup": {
+    "dataset_seed": 42,
+    "people": 20,
+    "events": 597,
+    "questions": 160,
+    "recall_limit": 50,
+    "weights": {
+      "meaning": 0.6,
+      "recency": 0.25,
+      "importance": 0.15
+    },
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "postgres": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "pgvector": "1.0.0",
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+    "measured_at": "2026-12-28T16:09:48+00:00"
+  }
+}

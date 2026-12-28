@@ -1,15 +1,9 @@
 """Tests run against a real PostgreSQL server, in a throwaway database dropped at the end."""
 
-import asyncio
-import os
-import subprocess
-import sys
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from pathlib import Path
 from typing import Any
 
-import asyncpg
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
@@ -18,37 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core.config import Settings, get_settings
 from app.db.session import SessionFactory, create_engine, create_session_factory
 from app.main import create_app
-
-ROOT = Path(__file__).parent.parent
+from scripts.temporary_database import temporary_database
 
 
 @pytest.fixture(scope="session")
 async def settings() -> AsyncIterator[Settings]:
-    base = get_settings()
-    # A unique name lets several test runs share one server.
-    database = f"memory_test_{uuid.uuid4().hex[:12]}"
-    server = await asyncpg.connect(
-        host=base.postgres_host,
-        port=base.postgres_port,
-        user=base.postgres_user,
-        password=base.postgres_password.get_secret_value(),
-        database="postgres",
-    )
-    try:
-        await server.execute(f"CREATE DATABASE {database}")
-        try:
-            await asyncio.to_thread(
-                subprocess.run,
-                [sys.executable, "-m", "alembic", "-x", f"database={database}", "upgrade", "head"],
-                cwd=ROOT,
-                env=os.environ,
-                check=True,
-            )
-            yield base.model_copy(update={"postgres_db": database})
-        finally:
-            await server.execute(f"DROP DATABASE {database} WITH (FORCE)")
-    finally:
-        await server.close()
+    async with temporary_database(get_settings(), "memory_test") as settings:
+        yield settings
 
 
 @pytest.fixture(scope="session")

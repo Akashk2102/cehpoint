@@ -1,7 +1,7 @@
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import (
     AfterValidator,
@@ -11,7 +11,20 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    model_validator,
 )
+
+from app.schemas.examples import (
+    RECALL_EXAMPLES,
+    RECALLED_EXAMPLE,
+    SAVE_EXAMPLES,
+    SAVED_EXAMPLE,
+)
+
+
+def examples(*values: dict[str, JsonValue]) -> dict[str, list[dict[str, JsonValue]]]:
+    return {"examples": list(values)}
+
 
 MAX_CONTENT_CHARS = 2000
 MAX_METADATA_BYTES = 8000
@@ -59,7 +72,10 @@ Content = text_field(MAX_CONTENT_CHARS)
 
 
 class EventCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra=examples(*(item["value"] for item in SAVE_EXAMPLES.values())),
+    )
 
     subject_ref: SubjectRef = Field(description="Your own id for the person, such as a client id.")
     subject_name: Name | None = Field(
@@ -79,6 +95,8 @@ class EventCreate(BaseModel):
 
 
 class EventCreated(BaseModel):
+    model_config = ConfigDict(json_schema_extra=examples(SAVED_EXAMPLE))
+
     event_id: uuid.UUID
     subject_id: uuid.UUID
     category: str
@@ -86,13 +104,36 @@ class EventCreated(BaseModel):
     expires_at: datetime | None
 
 
-class RecallRequest(BaseModel):
+class ScoreWeights(BaseModel):
+    """How much each part counts towards the combined score. Must add up to 1."""
+
     model_config = ConfigDict(extra="forbid")
+
+    meaning: float = Field(ge=0, le=1)
+    recency: float = Field(ge=0, le=1)
+    importance: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def add_up_to_one(self) -> Self:
+        total = self.meaning + self.recency + self.importance
+        if abs(total - 1) > 1e-6:
+            raise ValueError(f"the three weights must add up to 1, but add up to {total:g}")
+        return self
+
+
+class RecallRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra=examples(*(item["value"] for item in RECALL_EXAMPLES.values())),
+    )
 
     subject_ref: SubjectRef
     query: Content
     categories: list[Category] | None = Field(None, min_length=1, max_length=20)
     limit: int = Field(5, ge=1, le=50)
+    weights: ScoreWeights | None = Field(
+        None, description="Replaces the service's default weights for this request only."
+    )
 
 
 class ScoreParts(BaseModel):
@@ -102,12 +143,6 @@ class ScoreParts(BaseModel):
     recency: float = Field(description="1 when new, halving once per half-life of its category.")
     importance: float = Field(description="The importance given when the memory was saved.")
     combined_score: float = Field(description="Weighted sum of the three parts.")
-
-
-class ScoreWeights(BaseModel):
-    meaning: float
-    recency: float
-    importance: float
 
 
 class RecalledMemory(BaseModel):
@@ -123,6 +158,8 @@ class RecalledMemory(BaseModel):
 
 
 class RecallResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra=examples(RECALLED_EXAMPLE))
+
     subject_id: uuid.UUID
     weights: ScoreWeights
     results: list[RecalledMemory]

@@ -9,6 +9,10 @@
 - PostgreSQL 16 and pgvector schema for all five days, with default retention rules.
 - Local embeddings with all-MiniLM-L6-v2 (384 dimensions, about 90 MB, runs on the CPU).
 - Reproducible sample data: 20 people, 597 events and 160 questions with known answers.
+- Baseline evaluation command that records accuracy, changed-fact win rate and recall latency.
+- Optional `weights` on a recall request, checked to be valid and add up to 1.
+- Ready-to-run examples in the interactive API documentation.
+- Architecture document with diagrams and the scoring equation.
 - Docker Compose setup, and a way to run without Docker.
 
 ### Known limits

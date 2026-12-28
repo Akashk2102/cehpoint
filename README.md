@@ -40,17 +40,20 @@ docker compose up --build --detach --wait api
 docker compose run --rm api python -m scripts.seed
 ```
 
-**5. Try it.** Open <http://localhost:8000/docs>, choose **POST /api/v1/recall**, then **Try it out**,
-and send:
-
-```json
-{"subject_ref": "client-020", "query": "What is the client's phone number?", "limit": 3}
-```
+**5. Try it.** Open <http://localhost:8000/docs>, choose **POST /api/v1/recall**, then **Try it out**
+and **Execute**. A working example is already filled in, and the **Examples** list has more.
 
 **6. Run the tests.** They use their own temporary database and leave your data alone.
 
 ```
 docker compose run --rm tests
+```
+
+**7. Measure recall quality (optional).** This asks 160 questions with known answers, prints the
+results and saves them to `eval/day1_baseline.json`. It uses its own temporary database too.
+
+```
+docker compose run --rm evaluate
 ```
 
 To stop, run `docker compose down`. Adding `--volumes` also deletes the stored data.
@@ -81,8 +84,9 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m uvicorn --factory app.main:create_app --port 8000
 ```
 
-On macOS or Linux, use `python3.11 -m venv .venv` and `.venv/bin/python` instead. Stop the database
-with `python -m scripts.local_db stop`.
+On macOS or Linux, use `python3.11 -m venv .venv` and `.venv/bin/python` instead. Measure recall
+quality with `python -m scripts.evaluate_baseline`, and stop the database with
+`python -m scripts.local_db stop`.
 
 ## The API
 
@@ -114,14 +118,15 @@ Each recalled memory comes with its score parts, all between 0 and 1:
 ## How memory works
 
 **Score.** `combined = 0.60 × meaning + 0.25 × recency + 0.15 × importance`. Change the weights in
-`.env`.
+`.env`, or for one request by sending `weights`. They must add up to 1.
 
 - **Meaning:** how close the memory is to the question, using cosine similarity.
 - **Recency:** 1 when new, halving once per half-life of its category.
 - **Importance:** the value given when the memory was saved.
 
 The 50 closest memories by meaning are considered first (more if you ask for more than 10 results),
-then ranked by the combined score.
+then ranked by the combined score. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has diagrams and a
+worked example.
 
 **Retention.** Each category has its own limits, counted from when the event happened:
 
@@ -139,10 +144,11 @@ then ranked by the combined score.
 | Save, recall with score parts, health check, request logs | Working |
 | Tables for all five days, including summaries, erasure and audit | Created |
 | Sample data with changing facts and 160 questions with known answers | Working |
+| Day 1 recall baseline, saved in `eval/day1_baseline.json` | Working |
 | Fading strength and consolidation into summaries | Not built |
 | Deleting expired memories | Not built. Expired memories are hidden from recall but still stored. |
 | Erasure and Deletion Certificates | Not built |
-| Admin screen, Python SDK, sample agent, evaluation | Not built |
+| Admin screen, Python SDK, sample agent, evaluation with and without decay | Not built |
 
 ## What is not guaranteed
 
@@ -150,7 +156,7 @@ then ranked by the combined score.
   about facts that changed. The current version ranked above every older one in 45 of them. When
   someone switches from English to Hindi, the older sentence often matches the question more closely.
 - **The right memory is not always found.** It was first for 110 of the 160 sample questions, and in
-  the top five for 154.
+  the top five for 154. `eval/day1_baseline.json` has the breakdown.
 - **Languages other than English** are matched poorly, because the embedding model is English-only.
 - **Long text:** only roughly the first 200 words of a memory affect how it is matched.
 - **There is no login.** Docker makes the API reachable from your own computer only. Do not expose it
@@ -168,8 +174,10 @@ app/
   services/            embedding, saving, scoring, recall
   embedding_model.py   which model is used and how it is loaded
 migrations/            database schema history (Alembic)
-scripts/               sample data generator, loader, Docker-free database
+scripts/               sample data, evaluation, Docker-free database
 data/                  the generated sample data
+docs/                  architecture
+eval/                  measured recall results
 tests/
 ```
 

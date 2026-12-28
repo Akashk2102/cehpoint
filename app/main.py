@@ -14,7 +14,6 @@ from app.core.config import Settings, get_settings
 from app.core.errors import MemoryServiceError, SubjectNotFoundError
 from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
-from app.schemas.memory import ScoreWeights
 from app.services.embedder import Embedder
 from app.services.memory_writer import MemoryWriter
 from app.services.recall import RecallService
@@ -33,15 +32,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         embedder = await asyncio.to_thread(Embedder, settings.model_cache_dir)
         app.state.engine = engine
         app.state.writer = MemoryWriter(sessions, embedder)
-        app.state.recall_service = RecallService(
-            sessions,
-            embedder,
-            ScoreWeights(
-                meaning=settings.weight_meaning,
-                recency=settings.weight_recency,
-                importance=settings.weight_importance,
-            ),
-        )
+        app.state.recall_service = RecallService(sessions, embedder, settings.weights)
         yield
         await engine.dispose()
 

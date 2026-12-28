@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 from app.embedding_model import DEFAULT_CACHE_DIR
+from app.schemas.memory import ScoreWeights
 
 
 class Settings(BaseSettings):
@@ -24,11 +25,18 @@ class Settings(BaseSettings):
     weight_recency: float = Field(0.25, ge=0, le=1)
     weight_importance: float = Field(0.15, ge=0, le=1)
 
+    @property
+    def weights(self) -> ScoreWeights:
+        return ScoreWeights(
+            meaning=self.weight_meaning,
+            recency=self.weight_recency,
+            importance=self.weight_importance,
+        )
+
     @model_validator(mode="after")
-    def weights_add_up_to_one(self) -> Self:
-        total = self.weight_meaning + self.weight_recency + self.weight_importance
-        if abs(total - 1) > 1e-6:
-            raise ValueError(f"The three WEIGHT_ settings must add up to 1, but add up to {total}")
+    def weights_are_valid(self) -> Self:
+        # Building the weights checks them, so a bad .env stops the service at start-up.
+        _ = self.weights
         return self
 
     def database_url(self, database: str | None = None) -> URL:

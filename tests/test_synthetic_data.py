@@ -1,14 +1,16 @@
 from collections import Counter
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionFactory
 from app.models import Event, Subject
+from app.schemas.examples import RECALL_EXAMPLES, RECALLED_EXAMPLE
 from scripts.generate_synthetic_data import DEFAULT_OUTPUT, generate, to_json
 from scripts.seed import seed
-from tests.conftest import ROOT
+from scripts.temporary_database import ROOT
 
 
 def test_committed_dataset_is_reproducible() -> None:
@@ -72,3 +74,11 @@ async def test_seeding_twice_adds_nothing_and_seeded_facts_can_be_recalled(
     )
     keys = [result["metadata"]["dataset_key"] for result in response.json()["results"]]
     assert question["expected_event_key"] in keys
+
+    # The response shown in the API documentation is what a reader really gets.
+    example = RECALL_EXAMPLES["sample_data_phone"]["value"]
+    results = (await client.post("/api/v1/recall", json=example)).json()["results"]
+    documented = RECALLED_EXAMPLE["results"]
+    assert [r["content"] for r in results] == [r["content"] for r in documented]
+    for result, shown in zip(results, documented, strict=True):
+        assert result["scores"] == pytest.approx(shown["scores"], abs=0.01)

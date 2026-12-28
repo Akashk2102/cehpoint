@@ -70,5 +70,17 @@ services:
       db:
         condition: service_healthy
 
+  evaluate:
+    <<: *app
+    profiles: ["evaluate"]
+    # Root can write the result into the mounted folder whoever owns it on the host.
+    user: root
+    command: ["python", "-m", "scripts.evaluate_baseline"]
+    volumes:
+      - ./eval:/srv/eval
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   db-data:

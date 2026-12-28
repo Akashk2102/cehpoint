@@ -14,6 +14,12 @@ def test_weights_must_add_up_to_one() -> None:
         build(weight_meaning=0.9, weight_recency=0.9, weight_importance=0.1)
 
 
+@pytest.mark.parametrize("weight", [-0.1, 1.1, "heavy"])
+def test_each_weight_must_be_a_number_between_zero_and_one(weight: object) -> None:
+    with pytest.raises(ValidationError, match="weight_meaning"):
+        build(weight_meaning=weight)
+
+
 def test_password_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
     with pytest.raises(ValidationError, match="postgres_password"):
