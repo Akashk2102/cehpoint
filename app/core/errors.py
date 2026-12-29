@@ -15,6 +15,16 @@ class AlreadyExpiredError(MemoryServiceError):
         )
 
 
+class PolicyNotFoundError(MemoryServiceError):
+    def __init__(self, category: str) -> None:
+        super().__init__(f"There is no retention policy for '{category}'.")
+
+
+class JobAlreadyRunningError(MemoryServiceError):
+    def __init__(self) -> None:
+        super().__init__("Another job is still running. Try again when it has finished.")
+
+
 class SubjectNotFoundError(MemoryServiceError):
     def __init__(self) -> None:
         super().__init__("No subject with this subject_ref exists.")

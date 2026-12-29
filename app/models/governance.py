@@ -26,6 +26,9 @@ class RetentionPolicy(Base):
     ttl_days: Mapped[int]
     half_life_days: Mapped[float]
     auto_delete: Mapped[bool] = mapped_column(default=True, server_default=sql("true"))
+    auto_consolidate: Mapped[bool] = mapped_column(default=False, server_default=sql("false"))
+    # Whether a newer fact of this category can replace an older one.
+    replace_outdated: Mapped[bool] = mapped_column(default=False, server_default=sql("false"))
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 

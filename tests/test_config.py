@@ -30,3 +30,9 @@ def test_password_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_password_is_hidden_when_settings_are_printed() -> None:
     assert "s3cret-value" not in repr(build(postgres_password="s3cret-value"))
+
+
+def test_ollama_needs_a_model_name() -> None:
+    with pytest.raises(ValidationError, match="OLLAMA_MODEL"):
+        build(summarizer="ollama")
+    assert build(summarizer="ollama", ollama_model="any").ollama_model == "any"

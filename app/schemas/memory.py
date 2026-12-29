@@ -1,7 +1,7 @@
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -69,6 +69,7 @@ Name = text_field(200)
 Category = text_field(50)
 Source = text_field(100)
 Content = text_field(MAX_CONTENT_CHARS)
+FactKey = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]+$", max_length=100)]
 
 
 class EventCreate(BaseModel):
@@ -88,6 +89,11 @@ class EventCreate(BaseModel):
     )
     source: Source = Field("api", description="Where it came from, such as chat or email.")
     session_id: Name | None = None
+    fact_key: FactKey | None = Field(
+        None,
+        description="Your name for the fact, such as preferred_language. A newer event with the "
+        "same key and category always replaces the older one.",
+    )
     importance: float = Field(0.5, ge=0, le=1, description="0 is trivial, 1 is critical.")
     occurred_at: Annotated[AwareDatetime, AfterValidator(not_in_future)] | None = Field(
         None, description="When it happened, with a time zone. Defaults to now."
@@ -102,6 +108,12 @@ class EventCreated(BaseModel):
     category: str
     occurred_at: datetime
     expires_at: datetime | None
+    superseded_event_ids: list[uuid.UUID] = Field(
+        description="Older events that this one replaced as the current version."
+    )
+    superseded_by_event_id: uuid.UUID | None = Field(
+        description="Set when a newer version of this fact was already stored."
+    )
 
 
 class ScoreWeights(BaseModel):
@@ -112,12 +124,13 @@ class ScoreWeights(BaseModel):
     meaning: float = Field(ge=0, le=1)
     recency: float = Field(ge=0, le=1)
     importance: float = Field(ge=0, le=1)
+    strength: float = Field(0, ge=0, le=1)
 
     @model_validator(mode="after")
     def add_up_to_one(self) -> Self:
-        total = self.meaning + self.recency + self.importance
+        total = self.meaning + self.recency + self.importance + self.strength
         if abs(total - 1) > 1e-6:
-            raise ValueError(f"the three weights must add up to 1, but add up to {total:g}")
+            raise ValueError(f"the weights must add up to 1, but add up to {total:g}")
         return self
 
 
@@ -131,6 +144,9 @@ class RecallRequest(BaseModel):
     query: Content
     categories: list[Category] | None = Field(None, min_length=1, max_length=20)
     limit: int = Field(5, ge=1, le=50)
+    include_superseded: bool = Field(
+        True, description="Whether to also return older facts that a newer one replaced."
+    )
     weights: ScoreWeights | None = Field(
         None, description="Replaces the service's default weights for this request only."
     )
@@ -139,14 +155,22 @@ class RecallRequest(BaseModel):
 class ScoreParts(BaseModel):
     """Every part is between 0 and 1."""
 
-    meaning: float = Field(description="How close the memory is to the question.")
+    meaning: float = Field(
+        description="How close the memory, or an older version it replaced, is to the question."
+    )
     recency: float = Field(description="1 when new, halving once per half-life of its category.")
     importance: float = Field(description="The importance given when the memory was saved.")
-    combined_score: float = Field(description="Weighted sum of the three parts.")
+    strength: float = Field(description="1 at first, lowered over time by the decay job.")
+    combined_score: float = Field(description="Weighted sum of the four parts.")
 
 
 class RecalledMemory(BaseModel):
-    event_id: uuid.UUID
+    memory_type: Literal["event", "summary"]
+    event_id: uuid.UUID | None = Field(description="Set when memory_type is event.")
+    summary_id: uuid.UUID | None = Field(description="Set when memory_type is summary.")
+    source_event_ids: list[uuid.UUID] = Field(
+        description="Every event this memory comes from. For an event, its own id."
+    )
     category: str
     content: str
     metadata: dict[str, JsonValue]
@@ -154,6 +178,15 @@ class RecalledMemory(BaseModel):
     session_id: str | None
     occurred_at: datetime
     expires_at: datetime | None
+    superseded: bool = Field(description="True when a newer fact replaced this one.")
+    superseded_by_event_id: uuid.UUID | None
+    superseded_reason: Literal["fact_key", "similar_text"] | None = Field(
+        description="fact_key is certain. similar_text is a guess based on the wording."
+    )
+    matched_through_event_id: uuid.UUID | None = Field(
+        description="The older version whose wording matched the question better, if any. "
+        "Its meaning score is used."
+    )
     scores: ScoreParts
 
 

@@ -14,13 +14,16 @@ async def create_event(
     body: Annotated[EventCreate, Body(openapi_examples=SAVE_EXAMPLES)],
     writer: WriterDep,
 ) -> EventCreated:
-    [event] = await writer.write([body], actor="api")
+    [saved] = await writer.write([body], actor="api")
+    event = saved.event
     return EventCreated(
         event_id=event.id,
         subject_id=event.subject_id,
         category=event.category,
         occurred_at=event.occurred_at,
         expires_at=event.expires_at,
+        superseded_event_ids=saved.superseded_event_ids,
+        superseded_by_event_id=event.superseded_by_id,
     )
 
 

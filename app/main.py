@@ -5,18 +5,27 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api import health, memory
+from app.api import health, jobs, memory, policies
 from app.core.config import Settings, get_settings
-from app.core.errors import MemoryServiceError, SubjectNotFoundError
+from app.core.errors import (
+    JobAlreadyRunningError,
+    MemoryServiceError,
+    PolicyNotFoundError,
+    SubjectNotFoundError,
+)
 from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
 from app.services.embedder import Embedder
+from app.services.jobs.runner import JobRunner
 from app.services.memory_writer import MemoryWriter
+from app.services.policies import PolicyService
 from app.services.recall import RecallService
+from app.services.summarizer import create_summarizer
 
 logger = logging.getLogger("app.requests")
 
@@ -33,12 +42,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.writer = MemoryWriter(sessions, embedder)
         app.state.recall_service = RecallService(sessions, embedder, settings.weights)
-        yield
+        app.state.policy_service = PolicyService(sessions)
+        async with httpx.AsyncClient(base_url=settings.ollama_url, timeout=60) as http:
+            app.state.job_runner = JobRunner(engine, embedder, create_summarizer(settings, http))
+            yield
         await engine.dispose()
 
-    app = FastAPI(title="Agent Memory Service", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Agent Memory Service", version="0.2.0", lifespan=lifespan)
     app.include_router(health.router)
     app.include_router(memory.router)
+    app.include_router(policies.router)
+    app.include_router(jobs.router)
     app.middleware("http")(log_request)
     app.exception_handler(MemoryServiceError)(handle_service_error)
     app.exception_handler(RequestValidationError)(handle_invalid_request)
@@ -72,11 +86,13 @@ async def log_request(
 
 
 async def handle_service_error(_: Request, error: MemoryServiceError) -> JSONResponse:
-    missing = isinstance(error, SubjectNotFoundError)
-    return JSONResponse(
-        {"detail": str(error)},
-        status_code=status.HTTP_404_NOT_FOUND if missing else status.HTTP_422_UNPROCESSABLE_CONTENT,
-    )
+    if isinstance(error, SubjectNotFoundError | PolicyNotFoundError):
+        status_code = status.HTTP_404_NOT_FOUND
+    elif isinstance(error, JobAlreadyRunningError):
+        status_code = status.HTTP_409_CONFLICT
+    else:
+        status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    return JSONResponse({"detail": str(error)}, status_code=status_code)
 
 
 async def handle_invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:

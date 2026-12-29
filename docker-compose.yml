@@ -12,9 +12,16 @@ x-app: &app
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - see step 2 of the README}
     POSTGRES_DB: ${POSTGRES_DB:-memory}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    WEIGHT_MEANING: ${WEIGHT_MEANING:-0.60}
-    WEIGHT_RECENCY: ${WEIGHT_RECENCY:-0.25}
+    WEIGHT_MEANING: ${WEIGHT_MEANING:-0.55}
+    WEIGHT_RECENCY: ${WEIGHT_RECENCY:-0.20}
     WEIGHT_IMPORTANCE: ${WEIGHT_IMPORTANCE:-0.15}
+    WEIGHT_STRENGTH: ${WEIGHT_STRENGTH:-0.10}
+    SUMMARIZER: ${SUMMARIZER:-extractive}
+    OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+  # Lets the containers reach Ollama on this computer, on Linux too.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
 
 services:
   db:
@@ -59,6 +66,16 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  scheduler:
+    <<: *app
+    # Runs expiry, decay and consolidation when it starts, then once per interval.
+    command: ["python", "-m", "scripts.run_jobs", "all", "--every-hours", "${JOB_INTERVAL_HOURS:-24}"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    restart: unless-stopped
+
   tests:
     profiles: ["test"]
     image: agent-memory-tests
@@ -75,7 +92,7 @@ services:
     profiles: ["evaluate"]
     # Root can write the result into the mounted folder whoever owns it on the host.
     user: root
-    command: ["python", "-m", "scripts.evaluate_baseline"]
+    command: ["python", "-m", "scripts.evaluate_comparison"]
     volumes:
       - ./eval:/srv/eval
     depends_on:

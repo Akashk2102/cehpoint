@@ -24,7 +24,7 @@ async def test_health_reports_every_part(client: AsyncClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == body["database"] == "ok"
-    assert body["schema_version"] == "0001"
+    assert body["schema_version"] == "0002"
     assert body["pgvector_version"]
 
 
@@ -98,9 +98,10 @@ async def test_newer_and_more_important_memories_win_when_meaning_is_equal(
 ) -> None:
     long_ago = (datetime.now(UTC) - timedelta(days=90)).isoformat()
     text = "The case is under review."
-    old = (await remember(text, occurred_at=long_ago)).json()["event_id"]
-    new = (await remember(text)).json()["event_id"]
-    critical = (await remember(text, importance=1.0)).json()["event_id"]
+    # Different keys, so that no event replaces another.
+    old = (await remember(text, occurred_at=long_ago, fact_key="a")).json()["event_id"]
+    new = (await remember(text, fact_key="b")).json()["event_id"]
+    critical = (await remember(text, importance=1.0, fact_key="c")).json()["event_id"]
 
     results = await recall(client, subject_ref, "case review")
     assert [result["event_id"] for result in results] == [critical, new, old]

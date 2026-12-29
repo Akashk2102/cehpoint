@@ -40,6 +40,21 @@ class Event(UuidPrimaryKey, CreatedAt, Base):
     __table_args__ = (
         CheckConstraint("importance BETWEEN 0 AND 1", name="importance_range"),
         CheckConstraint("strength BETWEEN 0 AND 1", name="strength_range"),
+        CheckConstraint(
+            "(superseded_at IS NULL) = (superseded_reason IS NULL)"
+            " AND (superseded_by_id IS NULL OR superseded_at IS NOT NULL)",
+            name="superseded_complete",
+        ),
+        CheckConstraint(
+            "superseded_reason IN ('fact_key', 'similar_text')", name="superseded_reason_allowed"
+        ),
+        ForeignKeyConstraint(
+            ["superseded_by_id", "subject_id"],
+            ["events.id", "events.subject_id"],
+            ondelete="SET NULL (superseded_by_id)",
+        ),
+        Index(None, "superseded_by_id"),
+        Index(None, "subject_id", "fact_key"),
         # Target of the composite foreign keys that stop memories of two people from mixing.
         UniqueConstraint("id", "subject_id"),
         Index(None, "subject_id", "category"),
@@ -48,6 +63,8 @@ class Event(UuidPrimaryKey, CreatedAt, Base):
 
     subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"))
     category: Mapped[str] = mapped_column(ForeignKey("retention_policies.category"))
+    # The caller's name for the fact, such as preferred_language. The newest one is current.
+    fact_key: Mapped[str | None] = mapped_column(String(100))
     session_id: Mapped[str | None] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text)
     # "metadata" is reserved by SQLAlchemy, so only the Python attribute has another name.
@@ -56,12 +73,16 @@ class Event(UuidPrimaryKey, CreatedAt, Base):
     )
     source: Mapped[str] = mapped_column(String(100))
     importance: Mapped[float] = mapped_column(Float)
-    # Starts at 1. The Day 2 decay job lowers it over time.
+    # Starts at 1. The decay job lowers it over time.
     strength: Mapped[float] = mapped_column(Float, default=1.0, server_default=text("1.0"))
     is_consolidated: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # When it happened, which can be earlier than created_at. Age and expiry count from here.
     occurred_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime | None]
+    # Set when a newer event replaced this one. Always points at the newest version.
+    superseded_by_id: Mapped[uuid.UUID | None]
+    superseded_at: Mapped[datetime | None]
+    superseded_reason: Mapped[str | None] = mapped_column(String(20))
 
 
 class MemorySummary(UuidPrimaryKey, CreatedAt, Base):
@@ -69,6 +90,7 @@ class MemorySummary(UuidPrimaryKey, CreatedAt, Base):
 
     __tablename__ = "memory_summaries"
     __table_args__ = (
+        CheckConstraint("strength BETWEEN 0 AND 1", name="strength_range"),
         CheckConstraint("importance BETWEEN 0 AND 1", name="importance_range"),
         UniqueConstraint("id", "subject_id"),
         Index(None, "subject_id", "category"),
@@ -78,7 +100,13 @@ class MemorySummary(UuidPrimaryKey, CreatedAt, Base):
     subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"))
     category: Mapped[str] = mapped_column(ForeignKey("retention_policies.category"))
     summary_text: Mapped[str] = mapped_column(Text)
+    # How the text was made: "extractive", or "ollama:" and the model name.
+    summarizer: Mapped[str] = mapped_column(String(200), server_default=text("'extractive'"))
     importance: Mapped[float] = mapped_column(Float)
+    strength: Mapped[float] = mapped_column(Float, default=1.0, server_default=text("1.0"))
+    # The time of the latest source event.
+    occurred_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # The earliest expiry among the source events, so a summary never outlives its sources.
     expires_at: Mapped[datetime | None]
 
 

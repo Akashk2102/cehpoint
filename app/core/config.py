@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,9 +21,14 @@ class Settings(BaseSettings):
     model_cache_dir: str = DEFAULT_CACHE_DIR
     log_level: str = "INFO"
 
-    weight_meaning: float = Field(0.60, ge=0, le=1)
-    weight_recency: float = Field(0.25, ge=0, le=1)
+    weight_meaning: float = Field(0.55, ge=0, le=1)
+    weight_recency: float = Field(0.20, ge=0, le=1)
     weight_importance: float = Field(0.15, ge=0, le=1)
+    weight_strength: float = Field(0.10, ge=0, le=1)
+
+    summarizer: Literal["extractive", "ollama"] = "extractive"
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = ""
 
     @property
     def weights(self) -> ScoreWeights:
@@ -31,12 +36,19 @@ class Settings(BaseSettings):
             meaning=self.weight_meaning,
             recency=self.weight_recency,
             importance=self.weight_importance,
+            strength=self.weight_strength,
         )
 
     @model_validator(mode="after")
     def weights_are_valid(self) -> Self:
         # Building the weights checks them, so a bad .env stops the service at start-up.
         _ = self.weights
+        return self
+
+    @model_validator(mode="after")
+    def ollama_has_a_model(self) -> Self:
+        if self.summarizer == "ollama" and not self.ollama_model:
+            raise ValueError("Set OLLAMA_MODEL when SUMMARIZER is ollama")
         return self
 
     def database_url(self, database: str | None = None) -> URL:

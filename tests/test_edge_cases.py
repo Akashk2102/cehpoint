@@ -22,12 +22,14 @@ LONG_START = " ".join(["the client called us"] * 65)
         {**EQUAL, "meaning": "heavy"},
         {**EQUAL, "meaning": None},
         {"meaning": 0.5, "recency": 0.5},
+        {**EQUAL, "strength": 0.5},
+        {**EQUAL, "strength": -0.1},
         {**EQUAL, "luck": 0},
         [0.4, 0.3, 0.3],
     ],
     ids=[
-        "sum-above-1", "all-zero", "negative", "above-1", "text", "null", "missing", "extra",
-        "list",
+        "sum-above-1", "all-zero", "negative", "above-1", "text", "null", "missing",
+        "strength-sum", "negative-strength", "extra", "list",
     ],
 )  # fmt: skip
 async def test_invalid_weights_are_rejected(
@@ -50,12 +52,17 @@ async def test_request_weights_change_that_request_only(
     by_importance = {"meaning": 0, "recency": 0, "importance": 1}
 
     custom = (await client.post("/api/v1/recall", json={**body, "weights": by_importance})).json()
-    assert custom["weights"] == by_importance
+    assert custom["weights"] == {**by_importance, "strength": 0}
     assert custom["results"][0]["content"] == "The weather is nice today."
     assert custom["results"][0]["scores"]["combined_score"] == 1.0
 
     default = (await client.post("/api/v1/recall", json=body)).json()
-    assert default["weights"] == {"meaning": 0.6, "recency": 0.25, "importance": 0.15}
+    assert default["weights"] == {
+        "meaning": 0.55,
+        "recency": 0.2,
+        "importance": 0.15,
+        "strength": 0.1,
+    }
     assert default["results"][0]["content"] == "The case is open."
 
 

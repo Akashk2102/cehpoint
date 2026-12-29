@@ -19,13 +19,22 @@ def meaning(cosine_distance: float) -> float:
 
 
 def score(
-    *, meaning: float, recency: float, importance: float, weights: ScoreWeights
+    *,
+    meaning: float,
+    recency: float,
+    importance: float,
+    strength: float,
+    weights: ScoreWeights,
 ) -> ScoreParts:
     return ScoreParts(
         meaning=meaning,
         recency=recency,
         importance=importance,
+        strength=strength,
         combined_score=(
-            weights.meaning * meaning + weights.recency * recency + weights.importance * importance
+            weights.meaning * meaning
+            + weights.recency * recency
+            + weights.importance * importance
+            + weights.strength * strength
         ),
     )

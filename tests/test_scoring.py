@@ -24,6 +24,7 @@ def test_combined_score_is_the_weighted_sum() -> None:
         meaning=0.8,
         recency=0.5,
         importance=0.2,
-        weights=ScoreWeights(meaning=0.6, recency=0.25, importance=0.15),
+        strength=0.4,
+        weights=ScoreWeights(meaning=0.55, recency=0.2, importance=0.15, strength=0.1),
     )
-    assert parts.combined_score == pytest.approx(0.48 + 0.125 + 0.03)
+    assert parts.combined_score == pytest.approx(0.44 + 0.1 + 0.03 + 0.04)

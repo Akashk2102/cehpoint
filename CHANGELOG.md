@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.0 - Day 2
+
+### Added
+- Newer facts replace older ones, by `fact_key` or by a guess from the wording. Old facts are kept,
+  marked and always ranked below the current one.
+- Decay job that weakens old, unimportant memories, and a `strength` part in every score.
+- Consolidation job that merges related memories into summaries linked to every source event.
+- Expiry job that deletes memories past their limit and records each deletion.
+- Scheduler, command line and API endpoints for the three jobs.
+- Endpoints to list, inspect and change retention rules.
+- Optional summaries by a local Ollama model.
+- Four-stage comparison of recall quality, saved in `eval/day2_comparison.json`.
+
+### Changed
+- There are now four score weights: 0.55, 0.20, 0.15 and 0.10. A `.env` from Day 1 needs the four
+  `WEIGHT_` lines from `.env.example`.
+- Recall results can be events or summaries. `event_id` is empty for a summary, and
+  `source_event_ids` is always filled in.
+- Facts saved before this version are not checked against each other. Only newly saved events can
+  replace them.
+
+### Known limits
+- Without a `fact_key`, some updates are missed and some different facts are wrongly linked.
+- Decay slightly lowers accuracy for facts that were stated once, long ago.
+
 ## 0.1.0 - Day 1
 
 ### Added

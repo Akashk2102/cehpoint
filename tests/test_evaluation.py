@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.evaluate_baseline import judge, percentile, quality
+from scripts.evaluation import judge, percentile, quality
 
 QUESTION = {
     "id": "client-001/city",
@@ -19,16 +19,16 @@ QUESTION = {
     ],
 )
 def test_judging_a_changed_fact(returned: list[str], rank: int | None, fresh_wins: bool) -> None:
-    outcome = judge(QUESTION, 5, returned, 1.0)
+    outcome = judge(QUESTION, 5, [[key] for key in returned], 1.0)
     assert (outcome.rank, outcome.fresh_wins) == (rank, fresh_wins)
 
 
 def test_unchanged_facts_do_not_count_towards_the_win_rate() -> None:
     unchanged = {**QUESTION, "outdated_event_keys": []}
     outcomes = [
-        judge(QUESTION, 5, ["new", "old"], 1.0),
-        judge(QUESTION, 5, ["a", "b", "c", "d", "old", "new"], 1.0),
-        judge(unchanged, 5, ["a", "new"], 1.0),
+        judge(QUESTION, 5, [["new"], ["old"]], 1.0),
+        judge(QUESTION, 5, [["a"], ["b"], ["c"], ["d"], ["old"], ["new"]], 1.0),
+        judge(unchanged, 5, [["a", "b"], ["new"]], 1.0),
     ]
     result = quality(outcomes)
     assert result["top_1_accuracy"] == {"correct": 1, "total": 3, "rate": 0.3333}

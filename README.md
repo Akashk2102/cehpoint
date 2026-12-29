@@ -3,8 +3,9 @@
 A memory for AI agents. It saves facts about a person, finds the relevant ones later, and shows why
 each one was chosen. Everything runs on your own computer: no API keys and no paid services.
 
-**Status: Day 1 of 5.** Saving and recalling memories works. Fading, consolidation, automatic
-expiry, erasure and the admin screen are not built yet. See [What works today](#what-works-today).
+**Status: Day 2 of 5.** Saving, recall, newer facts replacing old ones, fading, consolidation and
+automatic expiry work. Erasure and the admin screen are not built yet. See
+[What works today](#what-works-today).
 
 ## Run it with Docker
 
@@ -27,11 +28,11 @@ macOS or Linux:
 sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env.example > .env
 ```
 
-**3. Build and start.** This also creates the database tables. The first build took about two minutes
-in our test; a slower connection will need longer.
+**3. Build and start.** This also creates the database tables. The first build took two to three minutes
+in our tests; a slower connection will need longer.
 
 ```
-docker compose up --build --detach --wait api
+docker compose up --build --detach --wait api scheduler
 ```
 
 **4. Load the sample data:** 20 invented people and 597 events.
@@ -49,8 +50,9 @@ and **Execute**. A working example is already filled in, and the **Examples** li
 docker compose run --rm tests
 ```
 
-**7. Measure recall quality (optional).** This asks 160 questions with known answers, prints the
-results and saves them to `eval/day1_baseline.json`. It uses its own temporary database too.
+**7. Compare recall with and without decay and consolidation (optional, about one minute).** This asks
+160 questions with known answers at four stages, prints the results and saves them to
+`eval/day2_comparison.json`. It uses its own temporary database too.
 
 ```
 docker compose run --rm evaluate
@@ -64,8 +66,9 @@ To stop, run `docker compose down`. Adding `--volumes` also deletes the stored d
 | --- | --- |
 | `Set POSTGRES_PASSWORD in .env` | Do step 2 again. |
 | `port is already allocated` or `ports are not available` | Change `API_PORT` in `.env`, for example to 8001, and repeat step 3. Use the new number in the web address too. |
+| `the weights must add up to 1` | Your `.env` is from Day 1. Copy the four `WEIGHT_` lines from `.env.example`. |
 | `password authentication failed` | `.env` changed after the database was created. Run `docker compose down --volumes` (this deletes the stored data), then repeat from step 3. |
-| Anything else | Run `docker compose logs migrate api db`. |
+| Anything else | Run `docker compose logs migrate api scheduler db`. |
 
 ## Run it without Docker
 
@@ -85,7 +88,7 @@ py -3.11 -m venv .venv
 ```
 
 On macOS or Linux, use `python3.11 -m venv .venv` and `.venv/bin/python` instead. Measure recall
-quality with `python -m scripts.evaluate_baseline`, and stop the database with
+quality with `python -m scripts.evaluate_comparison`, and stop the database with
 `python -m scripts.local_db stop`.
 
 ## The API
@@ -96,6 +99,9 @@ Interactive documentation is at `/docs` while the service is running.
 | --- | --- |
 | `POST /api/v1/events` | Saves one memory with its embedding. Creates the person if they are new. |
 | `POST /api/v1/recall` | Finds a person's most relevant memories and explains each score. |
+| `GET /api/v1/policies` | Lists the retention rules. Add `/{category}` for one category. |
+| `PATCH /api/v1/policies/{category}` | Changes a category's rules, for example `{"ttl_days": 90}`. |
+| `POST /api/v1/jobs/{job}` | Runs `expiry`, `decay` or `consolidation` now. |
 | `GET /health` | Returns 200 when the database is reachable, 503 when it is not. |
 
 To save a memory, send:
@@ -105,58 +111,109 @@ To save a memory, send:
   "subject_ref": "client-501",
   "category": "preferences",
   "content": "I prefer to speak in Hindi.",
-  "importance": 0.7
+  "importance": 0.7,
+  "fact_key": "preferred_language"
 }
 ```
 
 Each recalled memory comes with its score parts, all between 0 and 1:
 
 ```json
-{"meaning": 0.56, "recency": 0.57, "importance": 0.70, "combined_score": 0.59}
+{"meaning": 0.56, "recency": 0.61, "importance": 0.70, "strength": 0.76, "combined_score": 0.61}
 ```
+
+It also lists its `source_event_ids`, and says whether a newer fact has replaced it.
 
 ## How memory works
 
-**Score.** `combined = 0.60 × meaning + 0.25 × recency + 0.15 × importance`. Change the weights in
-`.env`, or for one request by sending `weights`. They must add up to 1.
+**Score.** `combined = 0.55 × meaning + 0.20 × recency + 0.15 × importance + 0.10 × strength`. Change
+the weights in `.env`, or for one request by sending `weights`. They must add up to 1.
 
 - **Meaning:** how close the memory is to the question, using cosine similarity.
 - **Recency:** 1 when new, halving once per half-life of its category.
 - **Importance:** the value given when the memory was saved.
+- **Strength:** 1 at first, lowered by the decay job.
 
 The 50 closest memories by meaning are considered first (more if you ask for more than 10 results),
-then ranked by the combined score. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has diagrams and a
-worked example.
+then ranked by the combined score. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has diagrams, the
+exact formulas and a worked example.
 
-**Retention.** Each category has its own limits, counted from when the event happened:
+**Newer facts replace older ones.** The old fact is kept, marked as replaced, and always listed below
+the new one. Send `"include_superseded": false` to leave old facts out.
 
-| Category | Kept for | Half-life |
-| --- | --- | --- |
-| `contact_details` | 365 days | 180 days |
-| `case_facts` | 1,095 days | 90 days |
-| `preferences` | 730 days | 120 days |
-| `conversation` | 180 days | 14 days |
+- **With a `fact_key`** such as `preferred_language`, the newest event with that key is the current
+  one. Use this whenever you can.
+- **Without one**, the service guesses from the wording. The guess can be wrong, so each replaced
+  memory says whether it was `fact_key` or `similar_text`.
+
+**Three jobs** run when the scheduler starts, then every 24 hours (`JOB_INTERVAL_HOURS`):
+
+1. **Expiry** permanently deletes memories past their limit, with their embeddings and any summary
+   made from them.
+2. **Decay** weakens memories older than 7 days. Those with importance 0.8 or more keep full strength.
+3. **Consolidation** merges related memories older than 14 days into summaries. The original events
+   are kept and linked.
+
+To run them now, use `docker compose run --rm api python -m scripts.run_jobs all`. Every deletion,
+replacement, summary and rule change is recorded in the `audit_logs` table.
+
+**Retention.** Each category has its own limits, counted from when the event happened. A changed limit
+also applies to memories already stored.
+
+| Category | Kept for | Half-life | Newer facts replace older | Consolidated |
+| --- | --- | --- | --- | --- |
+| `contact_details` | 365 days | 180 days | Yes | No |
+| `case_facts` | 1,095 days | 90 days | Yes | No |
+| `preferences` | 730 days | 120 days | Yes | No |
+| `conversation` | 180 days | 14 days | No | Yes |
+
+**Summaries** reuse the original sentences without repeats, so they cannot invent anything. To have a
+local model write them instead, set `SUMMARIZER=ollama` and `OLLAMA_MODEL` in `.env`. This needs
+[Ollama](https://ollama.com) with that model already installed. If it does not answer, the original
+sentences are used.
 
 ## What works today
 
 | Part | State |
 | --- | --- |
 | Save, recall with score parts, health check, request logs | Working |
-| Tables for all five days, including summaries, erasure and audit | Created |
-| Sample data with changing facts and 160 questions with known answers | Working |
-| Day 1 recall baseline, saved in `eval/day1_baseline.json` | Working |
-| Fading strength and consolidation into summaries | Not built |
-| Deleting expired memories | Not built. Expired memories are hidden from recall but still stored. |
-| Erasure and Deletion Certificates | Not built |
-| Admin screen, Python SDK, sample agent, evaluation with and without decay | Not built |
+| Newer facts replacing older ones | Working |
+| Decay, consolidation and expiry, on a schedule or on demand | Working |
+| Viewing and changing retention rules | Working |
+| Sample data, 160 questions and the before/after comparison | Working |
+| Erasure and Deletion Certificates | Not built. The tables exist. |
+| Admin screen, Python SDK, sample agent, API keys | Not built |
+
+## Measured results
+
+The same 160 questions, asked at each stage. The sample data has no fact keys, so the service had to
+recognise changed facts by itself.
+
+| Stage | Right memory first | In the top five | Current fact above old | Distinct memories |
+| --- | --- | --- | --- | --- |
+| Day 1 | 68.8% | 96.2% | 69.2% (45 of 65) | 597 |
+| + newer facts replace older, new score weights | 77.5% | 96.9% | 100% (65 of 65) | 597 |
+| + decay | 76.2% | 95.6% | 100% (65 of 65) | 597 |
+| + consolidation | 76.2% | 95.6% | 100% (65 of 65) | 435 |
+
+- The accuracy gain comes from the first step, mostly on facts that changed.
+- Decay costs two questions, because some facts stated once, long ago, are still true. Give lasting
+  facts an importance of 0.8 or more to protect them.
+- Consolidation leaves 27% fewer distinct memories with no further loss.
+
+`eval/day2_comparison.json` has the breakdown by conversation length and by fact, with timings.
 
 ## What is not guaranteed
 
-- **The newest version of a fact does not always come first.** In the sample data, 65 questions are
-  about facts that changed. The current version ranked above every older one in 45 of them. When
-  someone switches from English to Hindi, the older sentence often matches the question more closely.
-- **The right memory is not always found.** It was first for 110 of the 160 sample questions, and in
-  the top five for 154. `eval/day1_baseline.json` has the breakdown.
+- **Updated facts are not always recognised without a `fact_key`.** All 104 outdated facts in the
+  sample data were found, but its wording is regular. On 24 hand-written sentence pairs, 7 of 12
+  updates were found, and 3 of 12 different facts were wrongly treated as updates. For example, "My son
+  has a new phone number" can replace another relative's number. To turn guessing off, set
+  `replace_outdated` to false for the category. That also turns off replacement by `fact_key`.
+- **The right memory is not always found.** It was first for 122 of the 160 sample questions, and in
+  the top five for 153.
+- **Deleting expired memories is not instant.** They disappear from recall at once, and are deleted by
+  the next expiry job. Backups you make yourself are not touched.
 - **Languages other than English** are matched poorly, because the embedding model is English-only.
 - **Long text:** only roughly the first 200 words of a memory affect how it is matched.
 - **There is no login.** Docker makes the API reachable from your own computer only. Do not expose it
@@ -171,11 +228,12 @@ app/
   db/                  database connection
   models/              tables
   schemas/             request and response formats, input checks
-  services/            embedding, saving, scoring, recall
+  services/            embedding, saving, scoring, recall, retention rules
+    jobs/              expiry, decay, consolidation
   embedding_model.py   which model is used and how it is loaded
 migrations/            database schema history (Alembic)
-scripts/               sample data, evaluation, Docker-free database
-data/                  the generated sample data
+scripts/               sample data, evaluation, job runner, Docker-free database
+data/                  sample data, and sentence pairs for testing the wording guess
 docs/                  architecture
 eval/                  measured recall results
 tests/
