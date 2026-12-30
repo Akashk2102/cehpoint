@@ -4,6 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MODEL_CACHE_DIR=/opt/models
 WORKDIR /srv
 
 COPY requirements.txt ./
+COPY sdk ./sdk
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Download the embedding model while building, so the running service needs no internet access.

@@ -31,12 +31,12 @@ class RecallService:
     def __init__(self, sessions: SessionFactory, embedder: Embedder, weights: ScoreWeights) -> None:
         self._sessions = sessions
         self._embedder = embedder
-        self._default_weights = weights
+        self.default_weights = weights
 
     async def recall(self, request: RecallRequest) -> RecallResponse:
         [query_vector] = await self._embedder.embed([request.query])
         now = datetime.now(UTC)
-        weights = request.weights or self._default_weights
+        weights = request.weights or self.default_weights
 
         async with self._sessions() as session:
             subject_id = await session.scalar(

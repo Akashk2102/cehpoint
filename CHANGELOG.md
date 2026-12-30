@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0 - Day 3
+
+### Added
+- Right to erasure: one request deletes a person's events, embeddings, summaries and source links in a
+  single transaction and issues a Deletion Certificate with exact counts and a SHA-256 hash.
+- Endpoints to list erasures, people, stored memories and the audit log.
+- Python SDK with a normal and an `asyncio` client.
+- Sample support agent built on the SDK, in the Admin Console and the terminal. It needs no language
+  model, and can use a local Ollama model to word its answers.
+- Admin Console at `/`: people and memories, recall debugger, erasure and certificates, retention and
+  jobs, audit log, and agent chat.
+- Readable evaluation report by number of sessions, in `eval/day2_comparison.md`.
+
+### Changed
+- `.env` needs a new line, `FINGERPRINT_KEY`, with at least 32 random characters. The service does not
+  start without it.
+- `/` now opens the Admin Console.
+
+### Fixed
+- Saving a memory at the exact moment its person is deleted no longer fails.
+
+### Known limits
+- There is no login yet, so the service must stay on your own computer.
+- Erasure does not reach backups, other systems, or mentions in other people's memories.
+
 ## 0.2.0 - Day 2
 
 ### Added

@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     postgres_password: SecretStr = Field(min_length=1)
     postgres_db: str = "memory"
 
+    # Turns a person's id into a fingerprint for Deletion Certificates. If it changes, earlier
+    # certificates can no longer be matched to a person.
+    fingerprint_key: SecretStr = Field(min_length=32)
+
     model_cache_dir: str = DEFAULT_CACHE_DIR
     log_level: str = "INFO"
 
@@ -29,6 +33,8 @@ class Settings(BaseSettings):
     summarizer: Literal["extractive", "ollama"] = "extractive"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = ""
+
+    agent_replies: Literal["rules", "ollama"] = "rules"
 
     @property
     def weights(self) -> ScoreWeights:
@@ -47,8 +53,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def ollama_has_a_model(self) -> Self:
-        if self.summarizer == "ollama" and not self.ollama_model:
-            raise ValueError("Set OLLAMA_MODEL when SUMMARIZER is ollama")
+        if "ollama" in (self.summarizer, self.agent_replies) and not self.ollama_model:
+            raise ValueError("Set OLLAMA_MODEL when SUMMARIZER or AGENT_REPLIES is ollama")
         return self
 
     def database_url(self, database: str | None = None) -> URL:

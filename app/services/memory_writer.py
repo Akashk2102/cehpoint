@@ -78,19 +78,21 @@ class MemoryWriter:
 
     @staticmethod
     async def _ensure_subject(session: AsyncSession, item: EventCreate) -> uuid.UUID:
-        # Safe when two requests introduce the same person at the same moment.
-        await session.execute(
-            insert(Subject)
-            .values(external_ref=item.subject_ref, display_name=item.subject_name)
-            .on_conflict_do_nothing(index_elements=[Subject.external_ref])
-        )
-        # The lock makes writes for one person take turns, so two new versions of a fact cannot
-        # miss each other.
-        return (
-            await session.scalars(
+        while True:
+            # Safe when two requests introduce the same person at the same moment.
+            await session.execute(
+                insert(Subject)
+                .values(external_ref=item.subject_ref, display_name=item.subject_name)
+                .on_conflict_do_nothing(index_elements=[Subject.external_ref])
+            )
+            # The lock makes writes for one person take turns, so two new versions of a fact cannot
+            # miss each other.
+            subject_id = await session.scalar(
                 select(Subject.id).where(Subject.external_ref == item.subject_ref).with_for_update()
             )
-        ).one()
+            # Empty if an erasure finished between the two steps. The person then starts afresh.
+            if subject_id is not None:
+                return subject_id
 
     @staticmethod
     def _build_event(

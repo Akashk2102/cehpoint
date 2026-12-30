@@ -4,7 +4,13 @@ from fastapi import APIRouter, Body, status
 
 from app.api.dependencies import RecallDep, WriterDep
 from app.schemas.examples import RECALL_EXAMPLES, SAVE_EXAMPLES
-from app.schemas.memory import EventCreate, EventCreated, RecallRequest, RecallResponse
+from app.schemas.memory import (
+    EventCreate,
+    EventCreated,
+    RecallRequest,
+    RecallResponse,
+    ScoreWeights,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["memory"])
 
@@ -33,3 +39,8 @@ async def recall(
     service: RecallDep,
 ) -> RecallResponse:
     return await service.recall(body)
+
+
+@router.get("/recall/default-weights", summary="Show the score weights used by default")
+async def default_weights(service: RecallDep) -> ScoreWeights:
+    return service.default_weights

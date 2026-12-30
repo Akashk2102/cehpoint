@@ -5,5 +5,7 @@
 .localdb
 .claude
 **/__pycache__
+**/*.egg-info
+sdk/build
 .pytest_cache
 .ruff_cache

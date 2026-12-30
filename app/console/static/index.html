@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Agent Memory Console</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="console.css">
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#/people">Agent Memory Console</a>
+      <p id="health" class="health" role="status">Checking the service…</p>
+    </header>
+    <div class="layout">
+      <nav aria-label="Main">
+        <a href="#/people">People and memories</a>
+        <a href="#/recall">Recall debugger</a>
+        <a href="#/erasure">Erasure and certificates</a>
+        <a href="#/policies">Retention and jobs</a>
+        <a href="#/audit">Audit log</a>
+        <a href="#/agent">Sample agent chat</a>
+        <a class="quiet" href="/docs">API documentation</a>
+      </nav>
+      <main id="screen" tabindex="-1">
+        <noscript>This console needs JavaScript.</noscript>
+      </main>
+    </div>
+  </body>
+</html>

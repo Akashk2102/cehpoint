@@ -1,6 +1,10 @@
+import json
+
 import pytest
 
 from scripts.evaluation import judge, percentile, quality
+from scripts.evaluation_report import render
+from scripts.temporary_database import ROOT
 
 QUESTION = {
     "id": "client-001/city",
@@ -39,3 +43,12 @@ def test_unchanged_facts_do_not_count_towards_the_win_rate() -> None:
 def test_percentiles() -> None:
     values = [float(n) for n in range(101)]
     assert (percentile(values, 50), percentile(values, 95)) == (50.0, 95.0)
+
+
+def test_saved_report_matches_the_saved_results() -> None:
+    comparison = ROOT / "eval" / "day2_comparison.json"
+    report = render(json.loads(comparison.read_text(encoding="utf-8")))
+    assert comparison.with_suffix(".md").read_text(encoding="utf-8") == report
+    for sessions in ("1", "5", "20"):
+        # One row each for the three measures, with and without the jobs.
+        assert report.count(f"\n| {sessions} | ") == 3

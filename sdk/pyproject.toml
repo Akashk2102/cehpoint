@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-memory-sdk"
+version = "0.3.0"
+description = "Typed Python client for the Agent Memory Service"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27", "pydantic>=2.7"]
+
+[tool.setuptools.package-data]
+agent_memory = ["py.typed"]

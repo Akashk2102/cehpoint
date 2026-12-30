@@ -31,6 +31,7 @@ from scripts.evaluation import (
     measure,
     seeded_database,
 )
+from scripts.evaluation_report import save as save_report
 from scripts.generate_synthetic_data import generate
 from scripts.temporary_database import ROOT
 
@@ -199,4 +200,5 @@ if __name__ == "__main__":
     result = asyncio.run(evaluate(get_settings()))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"{summary(result)}\nSaved to {output}")
+    readable = save_report(result, output)
+    print(f"{summary(result)}\nSaved to {output} and {readable}")

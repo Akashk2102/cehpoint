@@ -1,12 +1,13 @@
 # Architecture
 
-This describes what exists on Day 2. The erasure tables exist but stay empty until Day 3.
+This describes what exists on Day 3. API keys and login are not built yet.
 
 ## How a memory is saved and recalled
 
 ```mermaid
 flowchart TB
-    agent["AI agent"]
+    agent["AI agent, using the Python SDK"]
+    console["Admin Console in the browser"]
 
     subgraph service["API service"]
         checks["Check the input"]
@@ -15,6 +16,9 @@ flowchart TB
         search["Recall: find candidates"]
         ranking["Recall: score and rank"]
         jobs["Jobs: expiry, decay, consolidation"]
+        erasure["Erasure<br/>issues the certificate"]
+        browsing["Browsing: people, memories, audit log"]
+        sample["Sample support agent"]
     end
 
     scheduler["Scheduler, command line<br/>or POST /api/v1/jobs"]
@@ -32,6 +36,10 @@ flowchart TB
     ranking -->|"memories + score parts"| agent
     scheduler --> jobs
     jobs <--> db
+    console --> erasure & browsing & sample
+    sample -->|"SDK, same endpoints"| checks
+    erasure -->|"one transaction"| db
+    browsing --> db
 ```
 
 **Saving** (`app/services/memory_writer.py`)
@@ -120,6 +128,40 @@ replaced, in categories whose `auto_consolidate` flag is on. Per person and cate
 the most similar cluster (similarity 0.60 or more) or starts a new one. Clusters of two or more get a
 summary, an embedding and one link per source. Later events can join an existing summary, which is
 then rewritten. A summary takes the highest importance and the earliest expiry of its sources.
+
+## Erasing a person
+
+`POST /api/v1/erasure` does all of this in one transaction (`app/services/erasure.py`):
+
+1. Lock the person's row. Saving, expiry and consolidation use the same lock, so they wait.
+2. Follow `summary_source_links` from the person's events to every summary made from them.
+3. Delete the embeddings of both, then the links, the summaries, the events and the person, counting
+   each.
+4. Check that no row in those tables belongs to the person any more. If one does, everything is rolled
+   back.
+5. Save the completed request, the certificate, and an audit entry with counts and no person id.
+
+Foreign keys would remove most of this by themselves. The steps are explicit so that the counts are
+exact, and the keys remain as a second barrier. If a job locks the same rows in another order,
+PostgreSQL cancels one of the two. The erasure is then tried again, up to three times. Any other error
+is recorded as a failed request, and nothing is deleted.
+
+**What the records keep.** `subject_fingerprint` is HMAC-SHA256 of the client id with `FINGERPRINT_KEY`.
+A plain hash could be reversed by trying likely ids. `content_hash` covers the certificate's own
+fields and never the deleted text, for the same reason. The reason comes from a fixed list, and
+`requested_by` is refused if it contains the person's name or id. Older audit entries keep the
+person's random internal id, which no longer leads to anything in this database.
+
+## SDK, sample agent and console
+
+- **SDK** (`sdk/`): each request is described once in `_calls.py` and sent by both the normal and the
+  `asyncio` client. It does not import anything from the service.
+- **Sample agent** (`sample_agent/`): for each message it finds facts with rules, saves them with a
+  `fact_key`, recalls, and answers from the newest matching memory. It keeps no state of its own. In
+  the console it calls this service's own endpoints through the SDK, without going over the network.
+- **Admin Console** (`app/console/static/`): plain JavaScript modules that call the same endpoints.
+  Memory text is only ever added to the page as text, and a content security policy blocks scripts
+  from anywhere else.
 
 ## Tables
 
@@ -231,6 +273,7 @@ Timestamps such as `created_at` are left out of the diagram.
 | An event can only be replaced by an event of the same person | Foreign key on event and person together |
 | An embedding belongs to exactly one event or one summary | Check constraint |
 | Audit entries cannot be updated, deleted or truncated | Trigger |
+| A person's erasure record survives them | `erasure_requests.subject_id` is set to empty |
 | The audit trail survives the erasure of a person | `audit_logs.subject_id` is not a foreign key |
 
 The audit trigger stops normal commands. It cannot stop a database administrator who removes it.

@@ -4,5 +4,7 @@
 .localdb/
 __pycache__/
 *.pyc
+*.egg-info/
+sdk/build/
 .pytest_cache/
 .ruff_cache/

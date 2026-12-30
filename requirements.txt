@@ -9,3 +9,4 @@ pgvector==0.5.1
 fastembed==0.10.0
 numpy==2.4.6
 httpx==0.29.0
+./sdk

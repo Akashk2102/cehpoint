@@ -11,6 +11,7 @@ x-app: &app
     POSTGRES_USER: ${POSTGRES_USER:-memory}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - see step 2 of the README}
     POSTGRES_DB: ${POSTGRES_DB:-memory}
+    FINGERPRINT_KEY: ${FINGERPRINT_KEY:?Set FINGERPRINT_KEY in .env - see step 2 of the README}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     WEIGHT_MEANING: ${WEIGHT_MEANING:-0.55}
     WEIGHT_RECENCY: ${WEIGHT_RECENCY:-0.20}
@@ -19,6 +20,7 @@ x-app: &app
     SUMMARIZER: ${SUMMARIZER:-extractive}
     OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
     OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    AGENT_REPLIES: ${AGENT_REPLIES:-rules}
   # Lets the containers reach Ollama on this computer, on Linux too.
   extra_hosts:
     - "host.docker.internal:host-gateway"

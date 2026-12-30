@@ -5,7 +5,7 @@ from app.core.config import Settings
 
 
 def build(**overrides) -> Settings:
-    values = {"postgres_password": "example", **overrides}
+    values = {"postgres_password": "example", "fingerprint_key": "k" * 32, **overrides}
     return Settings(_env_file=None, **values)
 
 
@@ -36,3 +36,14 @@ def test_ollama_needs_a_model_name() -> None:
     with pytest.raises(ValidationError, match="OLLAMA_MODEL"):
         build(summarizer="ollama")
     assert build(summarizer="ollama", ollama_model="any").ollama_model == "any"
+
+
+def test_fingerprint_key_must_be_long_and_stays_hidden() -> None:
+    with pytest.raises(ValidationError, match="fingerprint_key"):
+        build(fingerprint_key="short")
+    assert "k" * 32 not in repr(build())
+
+
+def test_agent_replies_by_ollama_need_a_model_name() -> None:
+    with pytest.raises(ValidationError, match="OLLAMA_MODEL"):
+        build(agent_replies="ollama")
