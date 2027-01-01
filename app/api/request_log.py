@@ -27,6 +27,8 @@ async def handle_request(
         status_code = response.status_code
         response.headers["X-Request-ID"] = current
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.url.path.startswith("/api/"):
             # Memories, certificates and keys must not stay in a browser's or proxy's cache.
             response.headers["Cache-Control"] = "no-store"

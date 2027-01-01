@@ -1,1 +1,5 @@
 * text=auto eol=lf
+# Not part of the release zip: notes for development and for recording the demo.
+CLAUDE.md export-ignore
+docs/DEMO.md export-ignore
+scripts/build_release.py export-ignore

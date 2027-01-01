@@ -60,7 +60,7 @@ async def test_seeding_twice_adds_nothing_and_seeded_facts_can_be_recalled(
         select(func.count())
         .select_from(Event)
         .join(Subject)
-        .where(Subject.external_ref.like("client-%"))
+        .where(Subject.external_ref.in_([person["subject_ref"] for person in dataset["subjects"]]))
     )
     assert stored == expected
 

@@ -47,7 +47,7 @@ async def seeded_database(
 ) -> AsyncIterator[tuple[AsyncEngine, SessionFactory]]:
     """A temporary database holding the sample data. Stored data is neither used nor changed."""
     async with temporary_database(base, "memory_eval") as settings:
-        engine = create_engine(settings.database_url())
+        engine = create_engine(settings.sqlalchemy_url())
         try:
             sessions = create_session_factory(engine)
             if not replace_outdated:

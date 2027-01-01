@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0 - Day 5
+
+### Added
+- Hosting: the service accepts one `DATABASE_URL` and a `PORT`, and can create its tables and run its jobs in
+  a single container. `render.yaml` describes a deployment on Render, and `docs/HOSTING.md` explains it.
+- `TRUSTED_PROXIES`, so that sign-in, secure cookies and sign-in limits work behind an HTTPS proxy.
+- README sections on configuring, troubleshooting and uninstalling.
+
+### Changed
+- `python -m scripts.serve` starts the service, and replaces the `uvicorn` command.
+- When the database is down, every address answers 503 with an explanation instead of 500.
+- `SAMPLE_AGENT_API_KEY` may be empty. The key is then derived from `SESSION_SECRET`.
+
+### Known limits
+- A key gives access to every person's memories. Keys do not separate agents from each other.
+- A changed fact without a `fact_key` is recognised by its wording, which can be wrong in both directions.
+- On the sample data, decay lowers the share of questions answered by the right memory first from 77.5% to
+  76.2%. Facts that were stated once and are still true lose strength.
+- Languages other than English are matched poorly.
+- Erasure does not reach backups, other systems, or mentions in other people's memories.
+- Signing out does not cancel a copy of the cookie made earlier.
+- Rate limits are counted in memory, so only one copy of the service should run.
+- The service does not encrypt connections itself. It needs an HTTPS proxy before it is used over a network.
+- The Render setup was tested on a local computer with the same settings and limits, not on Render.
+
 ## 0.4.0 - Day 4
 
 ### Added

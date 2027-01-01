@@ -15,6 +15,7 @@ const ACTIONS = {
   "job.consolidation": "Consolidation job run",
   "api_key.created": "API key created",
   "api_key.revoked": "API key revoked",
+  "data.seeded": "Sample data loaded",
   "data.reset": "Sample data reset",
   "subject.erased": "Person erased",
   "subject.erasure_failed": "Erasure failed",

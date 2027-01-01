@@ -61,7 +61,7 @@ async def seed(
 
 async def run(dataset: dict[str, Any]) -> None:
     settings = get_settings()
-    engine = create_engine(settings.database_url())
+    engine = create_engine(settings.sqlalchemy_url())
     try:
         sessions = create_session_factory(engine)
         writer = MemoryWriter(sessions, Embedder(settings.model_cache_dir))

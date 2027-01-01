@@ -31,7 +31,7 @@ async def test_health_reports_every_part(client: AsyncClient) -> None:
 async def test_health_is_503_when_the_database_is_down(app: FastAPI, settings) -> None:
     working_engine = app.state.engine
     unreachable = settings.model_copy(update={"postgres_port": 1})
-    app.state.engine = create_engine(unreachable.database_url())
+    app.state.engine = create_engine(unreachable.sqlalchemy_url())
     try:
         async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
             response = await client.get("/health")

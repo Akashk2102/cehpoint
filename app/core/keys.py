@@ -20,6 +20,12 @@ def new_key() -> str:
     return f"amk_{secrets.token_hex(5)}_{secrets.token_hex(24)}"
 
 
+def derived_key(secret: str, purpose: str) -> str:
+    """A key that is always the same for one secret, and does not reveal it."""
+    digest = hmac.new(secret.encode(), purpose.encode(), hashlib.sha256).hexdigest()
+    return f"amk_{digest[:10]}_{digest[10:58]}"
+
+
 def is_well_formed(key: str) -> bool:
     return _KEY.fullmatch(key) is not None
 

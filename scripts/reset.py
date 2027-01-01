@@ -108,7 +108,7 @@ async def reset(
 async def run(args: argparse.Namespace) -> None:
     settings = get_settings()
     dataset = json.loads(args.dataset.read_text(encoding="utf-8"))
-    engine = create_engine(settings.database_url())
+    engine = create_engine(settings.sqlalchemy_url())
     sessions = create_session_factory(engine)
     try:
         if not args.yes:

@@ -74,7 +74,7 @@ async def revoke(service: AgentKeyService, args: argparse.Namespace) -> None:
 
 
 async def run(args: argparse.Namespace) -> None:
-    engine = create_engine(get_settings().database_url())
+    engine = create_engine(get_settings().sqlalchemy_url())
     try:
         await args.action(AgentKeyService(create_session_factory(engine)), args)
     finally:

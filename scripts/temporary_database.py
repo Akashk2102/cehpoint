@@ -26,6 +26,7 @@ async def temporary_database(base: Settings, prefix: str) -> AsyncIterator[Setti
         user=base.postgres_user,
         password=base.postgres_password.get_secret_value(),
         database="postgres",
+        ssl=base.postgres_ssl,
     )
     try:
         await server.execute(f"CREATE DATABASE {database}")

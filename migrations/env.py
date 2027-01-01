@@ -17,7 +17,7 @@ def run_migrations(connection: Connection) -> None:
 async def run_with_new_connection() -> None:
     # Tests pass "-x database=NAME" to migrate their own throwaway database.
     database = context.get_x_argument(as_dictionary=True).get("database")
-    engine = create_engine(get_settings().database_url(database))
+    engine = create_engine(get_settings().sqlalchemy_url(database))
     try:
         async with engine.connect() as connection:
             await connection.run_sync(run_migrations)

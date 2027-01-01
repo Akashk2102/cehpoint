@@ -4,15 +4,16 @@ A memory for AI agents. It saves facts about a person, finds the relevant ones l
 one was chosen, and can forget a person completely. Everything runs on your own computer, with no paid
 services and no accounts anywhere.
 
-**Status: Day 4 of 5.** Everything described here works. See [What works today](#what-works-today)
-and [What is not guaranteed](#what-is-not-guaranteed).
+This is version 1.0.0. [Install](#install) · [Use](#use) · [Configure](#configure) ·
+[Troubleshoot](#troubleshoot) · [Uninstall](#uninstall) ·
+[What is not guaranteed](#what-is-not-guaranteed) · [Put it online](docs/HOSTING.md)
 
-## Run it with Docker
+## Install
 
 You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/) (or Docker Engine with
 Compose v2), an internet connection for the first build, and about 3 GB of free disk space.
 
-**1. Open a terminal in this folder.**
+**1. Start Docker Desktop, then open a terminal in this folder,** the one that contains this README.
 
 **2. Create your settings file.** This makes `.env` with random secrets and **shows the username and
 password for the Admin Console**. Running it again changes nothing and shows them again.
@@ -29,8 +30,8 @@ macOS or Linux:
 sh setup.sh
 ```
 
-**3. Build and start.** This also creates the database tables. The first build took two to three minutes
-in our tests; a slower connection will need longer.
+**3. Build and start.** This also creates the database tables. On a computer that had
+none of the downloads yet, steps 2 to 4 took just under two minutes. A slower connection needs longer.
 
 ```
 docker compose up --build --detach --wait api scheduler
@@ -43,7 +44,13 @@ docker compose run --rm api python -m scripts.seed
 ```
 
 **5. Open the Admin Console** at <http://localhost:8000> and sign in with the username and password from
-step 2. A quick tour:
+step 2. The installation is done.
+
+## Use
+
+### The Admin Console
+
+A quick tour:
 
 1. **Sample agent chat:** click the example messages from top to bottom. The customer switches from
    English to Hindi and changes phone number. The right side shows what was saved and recalled.
@@ -51,28 +58,50 @@ step 2. A quick tour:
 3. **Recall debugger:** enter `client-020`, move the weight sliders and compare the scores.
 4. **Erasure and certificates:** erase `demo-client`. You get a Deletion Certificate, and the page
    checks that recall finds nothing.
-5. **Agent API keys:** create a key for an agent of your own, test it and revoke it.
-6. **System health:** the state of every part, and what the jobs did.
-7. **How memory works and guarantees:** the rules in plain English, and what is not promised.
+5. **Retention and jobs:** change how long a category is kept, and run a job now.
+6. **Audit log:** every save, recall, deletion and rule change, and who did it.
+7. **Agent API keys:** create a key for an agent of your own, test it and revoke it.
+8. **System health:** the state of every part, and what the jobs did.
+9. **How memory works and guarantees:** the rules in plain English, and what is not promised.
 
-To watch the same agent in the terminal instead, run
-`docker compose exec api python -m sample_agent --demo`.
+### The sample support agent in the terminal
 
-**6. Run the tests.** They use their own temporary database and leave your data alone.
+This plays the same conversation over three visits, using an API key and the Python SDK:
+
+```
+docker compose exec api python -m sample_agent --demo
+```
+
+### The tests
+
+They use their own temporary database and leave your data alone.
 
 ```
 docker compose run --rm tests
 ```
 
-**7. Compare recall with and without decay and consolidation (optional, about one minute).** This asks
-160 questions with known answers at four stages, prints the results and saves them to
-`eval/day2_comparison.json`, with a readable report in `eval/day2_comparison.md`. It uses its own temporary database too.
+### The evaluation: recall after 1, 5 and 20 sessions
+
+This compares recall with and without decay and consolidation. It asks 160 questions with known answers
+at four stages and takes about a minute. It prints the results and saves them to
+`eval/day2_comparison.json`, with a readable report in `eval/day2_comparison.md`. It uses its own
+temporary database too. See [Measured results](#measured-results).
 
 ```
 docker compose run --rm evaluate
 ```
 
-**8. Start again with fresh sample data (optional).** This deletes the sample people and the sample
+### The jobs
+
+They run by themselves every 24 hours. To run them now, use `expiry`, `decay`, `consolidation` or `all`:
+
+```
+docker compose run --rm api python -m scripts.run_jobs all
+```
+
+### Starting again with fresh sample data
+
+This deletes the sample people and the sample
 agent's demo customers, then loads the 20 sample people again. Everyone else is kept. Without `--yes` it
 only says what it would delete.
 
@@ -80,22 +109,67 @@ only says what it would delete.
 docker compose run --rm api python -m scripts.reset --yes
 ```
 
-To stop, run `docker compose down`. Adding `--volumes` also deletes the stored data.
+### Stopping and starting
 
-### If something goes wrong
+`docker compose down` stops everything and keeps the data. Step 3 starts it again.
+
+## Configure
+
+Settings are in `.env`, which step 2 creates. After a change, repeat step 3. The defaults work as they are.
+
+| Setting | What it does |
+| --- | --- |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The sign-in for the console. Use letters and digits, at least 12 for the password. |
+| `SESSION_HOURS` | How long a sign-in lasts. |
+| `API_PORT` | The port on your computer. |
+| `WEIGHT_MEANING`, `WEIGHT_RECENCY`, `WEIGHT_IMPORTANCE`, `WEIGHT_STRENGTH` | How much each part counts towards a score. They must add up to 1. |
+| `JOB_INTERVAL_HOURS` | How often the jobs run. |
+| `RATE_LIMIT_WRITES`, `RATE_LIMIT_RECALLS`, `RATE_LIMIT_AUTH` | Allowed requests per minute. |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
+| `SUMMARIZER`, `AGENT_REPLIES`, `OLLAMA_MODEL`, `OLLAMA_URL` | Optional: let a local model word summaries or the sample agent's answers. |
+| `TRUSTED_PROXIES`, `DATABASE_URL`, `PORT` and others | Only for [hosting](docs/HOSTING.md). |
+
+**Keep `FINGERPRINT_KEY`.** Without it, old Deletion Certificates cannot be matched to a person. Retention
+rules are changed in the console, not in `.env`.
+
+**Optional: Ollama.** No language model is needed. To use one, install [Ollama](https://ollama.com), download
+a model with it, and set `OLLAMA_MODEL` to its name. Then set `SUMMARIZER=ollama`, `AGENT_REPLIES=ollama`
+or both. If Ollama does not answer, the built-in rules are used.
+
+## Troubleshoot
 
 | What you see | What to do |
 | --- | --- |
-| `Run the setup script first` | Do step 2. If your `.env` is from an earlier day, step 2 adds what is missing and keeps the rest. |
+| `Cannot connect to the Docker daemon`, or an error that mentions `dockerDesktopLinuxEngine` | Docker is not running. Start Docker Desktop and wait until it says it is running. |
+| On Linux: `permission denied` for `docker.sock` | Put `sudo` before the `docker` commands, or [allow your user to run Docker](https://docs.docker.com/engine/install/linux-postinstall/). |
+| On Windows: `running scripts is disabled` | Use the exact command from step 2, with `-ExecutionPolicy Bypass`. |
+| `Run the setup script first` | Do step 2. If your `.env` is from an older version, step 2 adds what is missing and keeps the rest. |
 | You cannot sign in | Run step 2 again to see the username and password. If you changed them in `.env`, repeat step 3. |
 | `Too many requests` when signing in | Wait for the time shown. Ten attempts a minute are allowed. |
+| A program gets 401, 403 or 429 | See [Access](#access): no valid key, a revoked key or an administrator-only address, or too many requests. |
 | `port is already allocated` or `ports are not available` | Change `API_PORT` in `.env`, for example to 8001, and repeat step 3. Use the new number in the web address too. |
-| `the weights must add up to 1` | Your `.env` is from Day 1. Copy the four `WEIGHT_` lines from `.env.example`. |
+| `the weights must add up to 1` | Correct the four `WEIGHT_` lines. If they are missing, copy them from `.env.example`. |
 | The sample agent says its key was revoked | Put a new key in `.env` as described under [Access](#access), then repeat step 3. |
+| The console says the database cannot be reached | Run `docker compose up --detach --wait db`. The service reconnects by itself. |
 | `password authentication failed` | `.env` changed after the database was created. Run `docker compose down --volumes` (this deletes the stored data), then repeat from step 3. |
 | Anything else | Run `docker compose logs migrate api scheduler db`. |
 
-## Run it without Docker
+## Uninstall
+
+This removes the containers, all stored data and the downloaded images:
+
+```
+docker compose --profile test --profile evaluate down --volumes --rmi all
+```
+
+Then delete this folder. To stop it but keep the images, `docker compose down --volumes` is enough: it
+still deletes all stored data. Docker also keeps build files. `docker builder prune` removes unused ones,
+including those of your other projects.
+
+If you used the route without Docker, run `.venv\Scripts\python -m scripts.local_db stop` and delete the
+folder. Everything is inside it.
+
+## Install without Docker
 
 You need Python 3.11. PostgreSQL 16 and pgvector are installed as a Python package. This route has
 been tested on Windows only. Do step 2 above first, then:
@@ -109,8 +183,10 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m alembic upgrade head
 .venv\Scripts\python -m scripts.seed
 .venv\Scripts\python -m pytest
-.venv\Scripts\python -m uvicorn --factory app.main:create_app --port 8000
+.venv\Scripts\python -m scripts.serve
 ```
+
+Then open <http://localhost:8000>. To use another port, add a line such as `PORT=8001` to `.env`.
 
 On macOS or Linux, use `python3.11 -m venv .venv` and `.venv/bin/python` instead. Measure recall
 quality with `python -m scripts.evaluate_comparison`, and stop the database with
@@ -195,6 +271,7 @@ Changing `ADMIN_PASSWORD` or `SESSION_SECRET` ends every session.
 | --- | --- |
 | 401 | No key or session was sent, or it is not valid. |
 | 403 | The key was revoked or has expired, or only the administrator may do this. |
+| 503 | The database cannot be reached. Nothing was changed. |
 | 429 | Too many requests. `Retry-After` says how many seconds to wait. Nothing was saved. |
 
 **Rate limits.** Each agent key and the administrator may make 120 writes and 240 recalls a minute, also
@@ -235,7 +312,7 @@ the new one. Send `"include_superseded": false` to leave old facts out.
 3. **Consolidation** merges related memories older than 14 days into summaries. The original events
    are kept and linked.
 
-To run them now, use `docker compose run --rm api python -m scripts.run_jobs all`. Every deletion,
+Every deletion,
 replacement, summary and rule change is recorded in the audit log.
 
 **Retention.** Each category has its own limits, counted from when the event happened. A changed limit
@@ -249,9 +326,7 @@ also applies to memories already stored.
 | `conversation` | 180 days | 14 days | No | Yes |
 
 **Summaries** reuse the original sentences without repeats, so they cannot invent anything. To have a
-local model write them instead, set `SUMMARIZER=ollama` and `OLLAMA_MODEL` in `.env`. This needs
-[Ollama](https://ollama.com) with that model already installed. If it does not answer, the original
-sentences are used.
+local model write them instead, see [Configure](#configure).
 
 ## Erasing a person
 
@@ -297,28 +372,15 @@ service. It then answers from what is recalled, using the newest version. It nee
 To have a local model word the answers, set `AGENT_REPLIES=ollama` and `OLLAMA_MODEL` in `.env`. Small
 models can get details wrong, so the memories used are always shown beside the answer.
 
-## What works today
-
-| Part | State |
-| --- | --- |
-| Save, recall with score parts, health check, request logs | Working |
-| Newer facts replacing older ones | Working |
-| Decay, consolidation and expiry, on a schedule or on demand | Working |
-| Viewing and changing retention rules | Working |
-| Sample data, 160 questions and the before/after comparison | Working |
-| Erasure with Deletion Certificates | Working |
-| Admin Console, Python SDK and sample agent | Working |
-| Agent API keys, admin login and rate limits | Working |
-| Reset command, job history, health page and guarantees page | Working |
-
 ## Measured results
 
-The same 160 questions, asked at each stage. The sample data has no fact keys, so the service had to
-recognise changed facts by itself.
+The same 160 questions, asked at each stage. "Basic recall" is the first version of this service, without
+any of the later rules. The saved report calls it "Day 1". The sample data has no fact keys, so the
+service had to recognise changed facts by itself.
 
 | Stage | Right memory first | In the top five | Current fact above old | Distinct memories |
 | --- | --- | --- | --- | --- |
-| Day 1 | 68.8% | 96.2% | 69.2% (45 of 65) | 597 |
+| Basic recall | 68.8% | 96.2% | 69.2% (45 of 65) | 597 |
 | + newer facts replace older, new score weights | 77.5% | 96.9% | 100% (65 of 65) | 597 |
 | + decay | 76.2% | 95.6% | 100% (65 of 65) | 597 |
 | + consolidation | 76.2% | 95.6% | 100% (65 of 65) | 435 |
@@ -330,7 +392,7 @@ recognise changed facts by itself.
 
 By number of past sessions, right memory first:
 
-| Sessions | Day 1 | Without decay and consolidation | With both |
+| Sessions | Basic recall | Without decay and consolidation | With both |
 | --- | --- | --- | --- |
 | 1 | 89.3% | 87.5% | 87.5% |
 | 5 | 58.9% | 73.2% | 73.2% |
@@ -366,8 +428,8 @@ has every number, including results by fact and timings.
   work until it expires.
 - **Rate limits are counted in memory.** They start again when the service restarts. All programs on
   your computer share one allowance for sign-in attempts.
-- **The service does not encrypt connections.** Docker makes it reachable from your own computer only. Put
-  it behind HTTPS before using it over a network.
+- **The service does not encrypt connections by itself.** Docker makes it reachable from your own computer
+  only. To use it over a network, put it behind HTTPS as [docs/HOSTING.md](docs/HOSTING.md) describes.
 - **It does not make you compliant with the DPDP Act by itself.** It is a tool for handling erasure
   requests.
 
@@ -387,10 +449,11 @@ app/
 sdk/                   Python SDK, installable by itself
 sample_agent/          support agent built on the SDK
 migrations/            database schema history (Alembic)
-scripts/               sample data, reset, API keys, evaluation, job runner, Docker-free database
+scripts/               starting the service, sample data, reset, API keys, evaluation, job runner, Docker-free database
 setup.ps1, setup.sh    create .env
 data/                  sample data, and sentence pairs for testing the wording guess
-docs/                  architecture
+docs/                  architecture, hosting
+render.yaml            hosting settings for Render
 eval/                  measured recall results
 tests/
 ```

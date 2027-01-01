@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what exists on Day 4.
+This describes version 1.0.0.
 
 ## How a memory is saved and recalled
 
@@ -326,6 +326,10 @@ The audit trigger stops normal commands. It cannot stop a database administrator
 
 ## Choices worth knowing
 
+- **One container or several.** Docker Compose runs the migration, the service and the scheduler
+  separately. `scripts/serve.py` can also do all three in one container, for platforms that run only one.
+- **Proxy headers are off by default.** Anybody can send `X-Forwarded-For`. It is only read when
+  `TRUSTED_PROXIES` says how many proxies there are, and counted from the end, where they add to it.
 - **Search by meaning first, then re-rank.** A very fresh or important memory outside the closest 50
   is not considered. In return, recall stays fast for people with many memories.
 - **Filtered vector search.** An HNSW index can stop before it finds enough memories of one person

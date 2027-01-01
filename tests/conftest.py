@@ -28,7 +28,7 @@ async def settings() -> AsyncIterator[Settings]:
 
 @pytest.fixture(scope="session")
 async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
-    engine = create_engine(settings.database_url())
+    engine = create_engine(settings.sqlalchemy_url())
     yield engine
     await engine.dispose()
 

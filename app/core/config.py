@@ -1,11 +1,12 @@
 from functools import lru_cache
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
-from app.core.keys import NAME_PATTERN, is_well_formed
+from app.core.database_url import parse_database_url
+from app.core.keys import NAME_PATTERN, derived_key, is_well_formed
 from app.embedding_model import DEFAULT_CACHE_DIR
 from app.schemas.memory import ScoreWeights
 
@@ -14,11 +15,21 @@ class Settings(BaseSettings):
     # hide_input_in_errors keeps a rejected password or key out of the start-up error.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
+    # A hosting platform's single database address. It replaces the POSTGRES_ values below.
+    database_url: SecretStr | None = None
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
     postgres_user: str = "memory"
     postgres_password: SecretStr = Field(min_length=1)
     postgres_db: str = "memory"
+    postgres_ssl: str | None = None
+
+    # Where the service listens, and how it runs on a hosting platform. See docs/HOSTING.md.
+    host: str = "127.0.0.1"
+    port: int = Field(8000, ge=1, le=65535)
+    trusted_proxies: int = Field(0, ge=0, le=5)
+    single_service: bool = False
+    load_sample_data: bool = False
 
     # Turns a person's id into a fingerprint for Deletion Certificates. If it changes, earlier
     # certificates can no longer be matched to a person.
@@ -30,8 +41,9 @@ class Settings(BaseSettings):
     session_secret: SecretStr = Field(min_length=32)
     session_hours: float = Field(8, gt=0, le=168)
 
-    # The key of the sample support agent. The service registers it when it starts.
-    sample_agent_api_key: SecretStr
+    # The key of the sample support agent. The service registers it when it starts. If it is empty,
+    # one is derived from SESSION_SECRET.
+    sample_agent_api_key: SecretStr = SecretStr("")
 
     # How many requests one caller may make per minute. That many can also arrive in one burst.
     rate_limit_writes: int = Field(120, ge=1)
@@ -63,17 +75,28 @@ class Settings(BaseSettings):
             strength=self.weight_strength,
         )
 
+    @model_validator(mode="before")
+    @classmethod
+    def database_url_sets_the_parts(cls, values: dict[str, Any]) -> dict[str, Any]:
+        url = values.get("database_url")
+        if isinstance(url, SecretStr):
+            url = url.get_secret_value()
+        return {**values, **parse_database_url(url)} if url else values
+
     @field_validator("log_level", mode="before")
     @classmethod
     def log_level_in_any_case(cls, value: str) -> str:
         return str(value).upper()
 
-    @field_validator("sample_agent_api_key")
-    @classmethod
-    def sample_key_has_the_right_form(cls, value: SecretStr) -> SecretStr:
-        if not is_well_formed(value.get_secret_value()):
-            raise ValueError("SAMPLE_AGENT_API_KEY is missing or malformed. Run the setup script")
-        return value
+    @model_validator(mode="after")
+    def sample_key_is_usable(self) -> Self:
+        given = self.sample_agent_api_key.get_secret_value()
+        if not given:
+            secret = self.session_secret.get_secret_value()
+            self.sample_agent_api_key = SecretStr(derived_key(secret, "sample agent"))
+        elif not is_well_formed(given):
+            raise ValueError("SAMPLE_AGENT_API_KEY is malformed. Empty it and run the setup script")
+        return self
 
     @model_validator(mode="after")
     def weights_are_valid(self) -> Self:
@@ -87,7 +110,7 @@ class Settings(BaseSettings):
             raise ValueError("Set OLLAMA_MODEL when SUMMARIZER or AGENT_REPLIES is ollama")
         return self
 
-    def database_url(self, database: str | None = None) -> URL:
+    def sqlalchemy_url(self, database: str | None = None) -> URL:
         return URL.create(
             "postgresql+asyncpg",
             username=self.postgres_user,
@@ -95,6 +118,7 @@ class Settings(BaseSettings):
             host=self.postgres_host,
             port=self.postgres_port,
             database=database or self.postgres_db,
+            query={"ssl": self.postgres_ssl} if self.postgres_ssl else {},
         )
 
 

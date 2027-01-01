@@ -9,9 +9,12 @@ from httpx import AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.db.session import create_engine, create_session_factory
+from app.main import create_app
 from app.models import JobRun
 from app.schemas.jobs import JobName
+from tests.conftest import connect
 
 
 async def latest(client: AsyncClient) -> dict:
@@ -121,7 +124,7 @@ async def test_scheduler_state(
 async def test_health_page_works_without_the_database(
     app: FastAPI, client: AsyncClient, settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    engine = create_engine(settings.model_copy(update={"postgres_port": 1}).database_url())
+    engine = create_engine(settings.model_copy(update={"postgres_port": 1}).sqlalchemy_url())
     monkeypatch.setattr(app.state.system_service, "_sessions", create_session_factory(engine))
     response = await client.get("/api/v1/system")
     await engine.dispose()
@@ -130,3 +133,19 @@ async def test_health_page_works_without_the_database(
     assert state["database"]["status"] == "unavailable"
     assert state["embedding"]["ready"] is True
     assert (state["stored"], state["scheduler"], state["recent_jobs"]) == (None, None, [])
+
+
+async def test_an_unreachable_database_gives_a_clear_answer(settings: Settings) -> None:
+    app = create_app(settings)
+    body = {"subject_ref": "anyone", "query": "private question"}
+    async with app.router.lifespan_context(app):
+        working = app.state.engine
+        broken = create_engine(settings.model_copy(update={"postgres_port": 1}).sqlalchemy_url())
+        app.state.sessions.configure(bind=broken)
+        key = {"x-api-key": settings.sample_agent_api_key.get_secret_value()}
+        async with connect(app, headers=key) as agent:
+            response = await agent.post("/api/v1/recall", json=body)
+        app.state.sessions.configure(bind=working)
+        await broken.dispose()
+    assert response.status_code == 503
+    assert "database cannot be reached" in response.json()["detail"]

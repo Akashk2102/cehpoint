@@ -1,6 +1,6 @@
 FROM python:3.11-slim AS runtime
 
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MODEL_CACHE_DIR=/opt/models
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MODEL_CACHE_DIR=/opt/models HOST=0.0.0.0
 WORKDIR /srv
 
 COPY requirements.txt ./
@@ -18,7 +18,7 @@ RUN useradd --system --create-home memory
 USER memory
 
 EXPOSE 8000
-CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+CMD ["python", "-m", "scripts.serve"]
 
 FROM runtime AS test
 USER root
