@@ -1,7 +1,9 @@
+import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class JobName(StrEnum):
@@ -33,3 +35,18 @@ class JobReport(BaseModel):
     ran_at: datetime
     duration_ms: float
     counts: dict[str, int]
+
+
+class JobRunInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    job_name: JobName
+    trigger_type: Literal["manual", "automatic"]
+    actor: str
+    status: Literal["running", "completed", "failed"]
+    started_at: datetime
+    finished_at: datetime | None
+    duration_ms: float | None
+    counts: dict[str, int]
+    error: str | None = Field(description="The kind of error. Its full trace is in the log.")

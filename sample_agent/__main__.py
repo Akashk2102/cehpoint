@@ -3,7 +3,10 @@
 Usage: python -m sample_agent [--demo] [--url http://127.0.0.1:8000] [--customer demo-client]
                               [--ollama-model NAME]
 
-The service must be running. --demo uses a new customer id and leaves its memories stored.
+The service must be running. The API key is read from SAMPLE_AGENT_API_KEY, in the environment or in
+.env, where the setup script puts it.
+
+--demo uses a new customer id and leaves its memories stored.
 """
 
 import argparse
@@ -12,9 +15,18 @@ import sys
 import uuid
 
 from agent_memory import AsyncMemoryClient, MemoryApiError
+from pydantic import SecretStr, ValidationError
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from sample_agent.agent import AgentReply, SupportAgent
 from sample_agent.ollama import OllamaWriter
+
+
+class AgentSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    sample_agent_api_key: SecretStr
+
 
 DEMO_SESSIONS = [
     [
@@ -67,8 +79,12 @@ async def chat(agent: SupportAgent, customer: str) -> None:
 
 
 async def main(args: argparse.Namespace) -> None:
+    try:
+        api_key = AgentSettings().sample_agent_api_key.get_secret_value()
+    except ValidationError:
+        sys.exit("SAMPLE_AGENT_API_KEY is not set. Run the setup script first, as in the README.")
     writer = OllamaWriter(args.ollama_url, args.ollama_model) if args.ollama_model else None
-    async with AsyncMemoryClient(args.url) as memory:
+    async with AsyncMemoryClient(args.url, api_key=api_key) as memory:
         agent = SupportAgent(memory, writer)
         await (demo(agent) if args.demo else chat(agent, args.customer))
 

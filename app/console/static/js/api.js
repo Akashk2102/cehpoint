@@ -5,6 +5,9 @@ export class ApiError extends Error {
   }
 }
 
+/* These still say what is wrong when they answer 503. */
+const STATUS_PAGES = ["/health", "/api/v1/system"];
+
 function readable(detail) {
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
@@ -27,7 +30,11 @@ async function send(method, path, body) {
     throw new ApiError("The service did not answer. Check that it is running.", 0);
   }
   const answer = await response.json().catch(() => null);
-  if (!response.ok && !(path === "/health" && answer)) {
+  if (response.status === 401 && path !== "/api/v1/admin/session") {
+    // The session has ended. Loading the page again shows the sign-in form.
+    location.reload();
+  }
+  if (!response.ok && !(STATUS_PAGES.includes(path) && answer && response.status === 503)) {
     throw new ApiError(readable(answer?.detail), response.status);
   }
   return answer;
@@ -39,6 +46,7 @@ export const get = (path, params = {}) => {
   return send("GET", query ? `${path}?${query}` : path);
 };
 export const post = (path, body) => send("POST", path, body);
+export const remove = (path) => send("DELETE", path);
 export const patch = (path, body) => send("PATCH", path, body);
 
 /* The person with exactly this id, or null. */

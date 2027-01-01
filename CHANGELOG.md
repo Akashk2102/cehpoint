@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0 - Day 4
+
+### Added
+- API keys for agents, created, listed, tested and revoked in the console or on the command line. Only a
+  salted hash is stored, and a key is shown once.
+- Sign-in for the Admin Console, with a signed `HttpOnly` cookie.
+- Rate limits on saving, recalling and signing in, with a `Retry-After` header.
+- Job history, and a System health page that shows every part, recent jobs and key counts.
+- A page in the console that explains how memory works and what is and is not guaranteed.
+- `python -m scripts.reset --yes` removes sample and demo data and loads the samples again.
+- Setup scripts for Windows, macOS and Linux that create `.env`, or complete an older one.
+- The audit log records recalls, and names the agent or administrator behind every entry.
+- SDK: `api_key`, and errors for a missing key, a refused key and too many requests.
+
+### Changed
+- Every endpoint except `/health` and signing in now needs an agent key or an administrator session.
+- `.env` needs `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET` and `SAMPLE_AGENT_API_KEY`. The setup
+  script adds them. The service does not start without them.
+- The service now needs the database to be reachable when it starts.
+- Log lines name the address pattern instead of the exact address, and leave out the text of errors.
+- Error answers no longer repeat an unknown category or field name.
+- Requests over 100,000 bytes are refused.
+
+### Known limits
+- A key gives access to every person's memories. Keys do not separate agents from each other.
+- Signing out does not cancel a copy of the cookie made earlier.
+- Rate limits start again when the service restarts.
+- Connections are not encrypted, so the service is reachable from your own computer only.
+
 ## 0.3.0 - Day 3
 
 ### Added

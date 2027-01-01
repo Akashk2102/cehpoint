@@ -1,16 +1,18 @@
 import logging
 import time
-from collections.abc import AsyncIterator
+import uuid
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.errors import JobAlreadyRunningError
+from app.core.logging import error_name
 from app.db.session import create_session_factory
-from app.models import AuditLog
+from app.models import AuditLog, JobRun
 from app.schemas.jobs import JobName, JobReport
 from app.services.embedder import Embedder
 from app.services.jobs import consolidation, decay, expiry
@@ -46,22 +48,91 @@ class JobRunner:
             JobName.CONSOLIDATION: self._consolidate,
         }
         async with self._exclusive():
-            counts = await steps[job](now, actor, trigger_type)
-            async with self._sessions.begin() as session:
-                session.add(
-                    AuditLog(
-                        action=f"job.{job}",
-                        trigger_type=trigger_type,
-                        actor=actor,
-                        details=counts,
-                    )
-                )
-        duration_ms = round((time.perf_counter() - started) * 1000, 1)
+            run_id = await self._record_start(job, actor, trigger_type)
+            try:
+                counts = await steps[job](now, actor, trigger_type)
+                duration_ms = _since(started)
+                await self._record_success(run_id, job, actor, trigger_type, counts, duration_ms)
+            except Exception as error:
+                await self._record_failure(run_id, error, _since(started))
+                raise
         logger.info(
             "job finished",
             extra={"fields": {"job": job.value, "duration_ms": duration_ms, **counts}},
         )
         return JobReport(job=job, ran_at=now, duration_ms=duration_ms, counts=counts)
+
+    async def history(self, limit: int) -> Sequence[JobRun]:
+        async with self._sessions() as session:
+            return [
+                *await session.scalars(
+                    select(JobRun).order_by(JobRun.started_at.desc(), JobRun.id).limit(limit)
+                )
+            ]
+
+    async def _record_start(self, job: JobName, actor: str, trigger_type: str) -> uuid.UUID:
+        run = JobRun(
+            id=uuid.uuid4(),
+            job_name=job.value,
+            actor=actor,
+            trigger_type=trigger_type,
+            started_at=datetime.now(UTC),
+        )
+        async with self._sessions.begin() as session:
+            # Only one job runs at a time, so an older unfinished run was cut off, for example by a
+            # restart of the service.
+            await session.execute(
+                update(JobRun)
+                .where(JobRun.status == "running")
+                .values(status="failed", finished_at=run.started_at, error="Interrupted")
+            )
+            session.add(run)
+        return run.id
+
+    async def _record_success(
+        self,
+        run_id: uuid.UUID,
+        job: JobName,
+        actor: str,
+        trigger_type: str,
+        counts: dict[str, int],
+        duration_ms: float,
+    ) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(JobRun)
+                .where(JobRun.id == run_id)
+                .values(
+                    status="completed",
+                    finished_at=datetime.now(UTC),
+                    duration_ms=duration_ms,
+                    counts=counts,
+                )
+            )
+            session.add(
+                AuditLog(
+                    action=f"job.{job}", trigger_type=trigger_type, actor=actor, details=counts
+                )
+            )
+
+    async def _record_failure(
+        self, run_id: uuid.UUID, error: Exception, duration_ms: float
+    ) -> None:
+        try:
+            async with self._sessions.begin() as session:
+                await session.execute(
+                    update(JobRun)
+                    .where(JobRun.id == run_id)
+                    .values(
+                        status="failed",
+                        finished_at=datetime.now(UTC),
+                        duration_ms=duration_ms,
+                        error=error_name(error),
+                    )
+                )
+        except Exception:
+            # The database may be why the job failed. The caller still gets that first error.
+            logger.exception("The failed job could not be recorded")
 
     @asynccontextmanager
     async def _exclusive(self) -> AsyncIterator[None]:
@@ -124,3 +195,7 @@ class JobRunner:
             else:
                 counts["skipped_because_changed"] += 1
         return counts
+
+
+def _since(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 1)

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import SubjectNotFoundError
 from app.db.session import SessionFactory
 from app.models import (
+    AuditLog,
     Embedding,
     Event,
     MemorySummary,
@@ -33,7 +34,7 @@ class RecallService:
         self._embedder = embedder
         self.default_weights = weights
 
-    async def recall(self, request: RecallRequest) -> RecallResponse:
+    async def recall(self, request: RecallRequest, actor: str) -> RecallResponse:
         [query_vector] = await self._embedder.embed([request.query])
         now = datetime.now(UTC)
         weights = request.weights or self.default_weights
@@ -48,14 +49,22 @@ class RecallService:
                 session, subject_id, query_vector, request, now
             )
 
-        ranked = rank(candidates, weights, now)
-        if not request.include_superseded:
-            ranked = [candidate for candidate in ranked if not candidate.superseded]
-        return RecallResponse(
-            subject_id=subject_id,
-            weights=weights,
-            results=[_describe(c) for c in drop_repeats(ranked)[: request.limit]],
-        )
+            ranked = rank(candidates, weights, now)
+            if not request.include_superseded:
+                ranked = [candidate for candidate in ranked if not candidate.superseded]
+            results = [_describe(c) for c in drop_repeats(ranked)[: request.limit]]
+            # Who looked at whose memories, and how many. The question itself is not recorded.
+            session.add(
+                AuditLog(
+                    action="memory.recalled",
+                    trigger_type="manual",
+                    actor=actor,
+                    subject_id=subject_id,
+                    details={"memories_returned": len(results)},
+                )
+            )
+            await session.commit()
+        return RecallResponse(subject_id=subject_id, weights=weights, results=results)
 
     async def _find_candidates(
         self,

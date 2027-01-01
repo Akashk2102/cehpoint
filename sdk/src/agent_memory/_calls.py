@@ -10,7 +10,7 @@ from uuid import UUID
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from agent_memory.errors import ERRORS_BY_STATUS, MemoryApiError
+from agent_memory.errors import ERRORS_BY_STATUS, MemoryApiError, RateLimitError
 from agent_memory.models import (
     Erasure,
     ErasurePage,
@@ -44,6 +44,13 @@ class Call(Generic[T]):
 
     def read(self, response: httpx.Response) -> T:
         if not response.is_success and response.status_code not in self.also_ok:
+            if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
+                wait = response.headers.get("Retry-After", "")
+                raise RateLimitError(
+                    _detail(response),
+                    response.status_code,
+                    retry_after=int(wait) if wait.isdecimal() else None,
+                )
             error = ERRORS_BY_STATUS.get(response.status_code, MemoryApiError)
             raise error(_detail(response), response.status_code)
         try:

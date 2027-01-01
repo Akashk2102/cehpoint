@@ -130,12 +130,12 @@ async def measure(
         for _, q in questions
     ]
     for request in requests[:WARM_UP_CALLS]:
-        await service.recall(request)
+        await service.recall(request, actor="evaluation")
 
     outcomes = []
     for (session_count, question), request in zip(questions, requests, strict=True):
         started = time.perf_counter()
-        response = await service.recall(request)
+        response = await service.recall(request, actor="evaluation")
         latency_ms = (time.perf_counter() - started) * 1000
         returned = [[keys[i] for i in memory.source_event_ids] for memory in response.results]
         outcomes.append(judge(question, session_count, returned, latency_ms))

@@ -12,10 +12,12 @@ import pytest
 import uvicorn
 from agent_memory import (
     AsyncMemoryClient,
+    AuthenticationError,
     InvalidRequestError,
     MemoryApiError,
     MemoryClient,
     NotFoundError,
+    PermissionDeniedError,
     ScoreWeights,
     ServiceUnavailableError,
 )
@@ -42,13 +44,17 @@ def address(settings: Settings) -> Iterator[str]:
 
 
 @pytest.fixture
-async def memory(app: FastAPI) -> AsyncIterator[AsyncMemoryClient]:
-    async with AsyncMemoryClient("http://test", transport=httpx.ASGITransport(app)) as memory:
+async def memory(app: FastAPI, agent_key: str) -> AsyncIterator[AsyncMemoryClient]:
+    async with AsyncMemoryClient(
+        "http://test", api_key=agent_key, transport=httpx.ASGITransport(app)
+    ) as memory:
         yield memory
 
 
-def test_sync_client_covers_the_whole_life_of_a_memory(address: str, subject_ref: str) -> None:
-    with MemoryClient(address) as memory:
+def test_sync_client_covers_the_whole_life_of_a_memory(
+    address: str, agent_key: str, subject_ref: str
+) -> None:
+    with MemoryClient(address, api_key=agent_key) as memory:
         assert memory.health().status == "ok"
 
         old = memory.remember(
@@ -182,3 +188,27 @@ def test_both_clients_have_the_same_methods() -> None:
     sync, asynchronous = methods(MemoryClient), methods(AsyncMemoryClient)
     assert sync.pop("close") and asynchronous.pop("aclose")
     assert sync == asynchronous
+
+
+async def test_key_problems_have_their_own_errors(
+    app: FastAPI, agent_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def connect(key: str | None = None) -> AsyncMemoryClient:
+        return AsyncMemoryClient("http://test", api_key=key, transport=httpx.ASGITransport(app))
+
+    monkeypatch.delenv("MEMORY_API_KEY", raising=False)
+    async with connect() as memory:
+        # Checking the service needs no key.
+        assert (await memory.health()).status == "ok"
+        with pytest.raises(AuthenticationError, match="X-API-Key"):
+            await memory.list_policies()
+    monkeypatch.setenv("MEMORY_API_KEY", agent_key)
+    async with connect() as memory:
+        assert await memory.list_policies()
+
+    keys = app.state.agent_keys
+    created = await keys.create("revoked-bot", None, "test")
+    await keys.revoke(created.record.id, "test")
+    async with connect(created.secret) as memory:
+        with pytest.raises(PermissionDeniedError, match="revoked"):
+            await memory.list_policies()

@@ -146,7 +146,9 @@ async def test_bad_messages_are_refused(client: AsyncClient, message: str) -> No
     assert (await client.post("/api/v1/agent/chat", json=body)).status_code == 422
 
 
-async def test_ollama_only_rewords_and_failure_falls_back(app, subject_ref: str) -> None:
+async def test_ollama_only_rewords_and_failure_falls_back(
+    app, agent_key: str, subject_ref: str
+) -> None:
     working = True
 
     def ollama(request: httpx.Request) -> httpx.Response:
@@ -155,7 +157,9 @@ async def test_ollama_only_rewords_and_failure_falls_back(app, subject_ref: str)
         return httpx.Response(200 if working else 500, json={"response": f"It is {number}!"})
 
     writer = OllamaWriter("http://ollama", "tiny", transport=httpx.MockTransport(ollama))
-    async with AsyncMemoryClient("http://test", transport=httpx.ASGITransport(app)) as sdk:
+    async with AsyncMemoryClient(
+        "http://test", api_key=agent_key, transport=httpx.ASGITransport(app)
+    ) as sdk:
         agent = SupportAgent(sdk, writer)
         reworded = await agent.reply(subject_ref, "My phone number is +91 00000 44444.", "one")
         assert (reworded.reply, reworded.written_by) == ("It is +91 00000 44444!", "ollama:tiny")

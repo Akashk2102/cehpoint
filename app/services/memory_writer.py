@@ -103,7 +103,7 @@ class MemoryWriter:
     ) -> Event:
         policy = policies.get(item.category)
         if policy is None:
-            raise UnknownCategoryError(item.category, list(policies))
+            raise UnknownCategoryError(list(policies))
         occurred_at = item.occurred_at or now
         expires_at = occurred_at + timedelta(days=policy.ttl_days)
         if expires_at <= now:

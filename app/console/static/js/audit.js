@@ -4,6 +4,7 @@ import { peopleInput } from "./people-input.js";
 
 const ACTIONS = {
   "event.created": "Memory saved",
+  "memory.recalled": "Memories recalled",
   "event.superseded": "Fact replaced",
   "event.expired": "Expired memory deleted",
   "summary.created": "Summary created",
@@ -12,6 +13,9 @@ const ACTIONS = {
   "job.expiry": "Expiry job run",
   "job.decay": "Decay job run",
   "job.consolidation": "Consolidation job run",
+  "api_key.created": "API key created",
+  "api_key.revoked": "API key revoked",
+  "data.reset": "Sample data reset",
   "subject.erased": "Person erased",
   "subject.erasure_failed": "Erasure failed",
 };
@@ -65,7 +69,7 @@ export default async function audit(box, ref) {
     return busy(apply, results, load);
   }
 
-  show(box, ...page("Audit log", "Every save, replacement, deletion, rule change and erasure, newest first. The database refuses changes to these entries, and they never contain memory text."),
+  show(box, ...page("Audit log", "Every save, recall, replacement, deletion, rule change, key change and erasure, with who did it, newest first. The database refuses changes to these entries, and they never contain memory text or questions."),
     h("section", { class: "panel" },
       h("form", { class: "columns", onsubmit: (event) => { event.preventDefault(); start(); } },
         field("Trigger", trigger), field("What happened", action), field("Person", who), list),

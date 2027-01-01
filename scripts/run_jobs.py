@@ -1,6 +1,8 @@
 """Run the maintenance jobs once, or keep running them on a schedule.
 
-Usage: python -m scripts.run_jobs all|expiry|decay|consolidation [--every-hours 24]
+Usage: python -m scripts.run_jobs all|expiry|decay|consolidation [--every-hours 24 | --scheduled]
+
+--scheduled repeats them every JOB_INTERVAL_HOURS from the settings.
 """
 
 import argparse
@@ -62,10 +64,13 @@ def positive_hours(value: str) -> float:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("job", choices=["all", *JobName])
-    parser.add_argument("--every-hours", type=positive_hours)
+    repeat = parser.add_mutually_exclusive_group()
+    repeat.add_argument("--every-hours", type=positive_hours)
+    repeat.add_argument("--scheduled", action="store_true")
     args = parser.parse_args()
     selected = list(JobName) if args.job == "all" else [JobName(args.job)]
     try:
-        asyncio.run(run(selected, args.every_hours))
+        interval = get_settings().job_interval_hours if args.scheduled else args.every_hours
+        asyncio.run(run(selected, interval))
     except KeyboardInterrupt:
         pass

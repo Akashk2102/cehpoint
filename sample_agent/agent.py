@@ -11,6 +11,8 @@ from pydantic import BaseModel
 
 from sample_agent.facts import FactKind, asked_about, find_facts, is_question, small_talk
 
+# How the agent is named in the list of API keys and in the audit log.
+AGENT_NAME = "sample-agent"
 SOURCE = "sample_agent"
 RECALL_LIMIT = 8
 SMALL_TALK_IMPORTANCE = 0.2

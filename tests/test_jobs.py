@@ -94,7 +94,7 @@ async def test_decay_formula(
 
 
 async def test_decay_can_be_repeated_and_is_audited(
-    client: AsyncClient, chat, session: AsyncSession
+    client: AsyncClient, chat, session: AsyncSession, settings
 ) -> None:
     await chat(WEATHER, 40)
     assert (await run_job(client, "decay"))["strength_changed"] >= 1
@@ -110,7 +110,7 @@ async def test_decay_can_be_repeated_and_is_audited(
         )
     ).one()
     assert entry.details == second
-    assert (entry.actor, entry.trigger_type) == ("api", "manual")
+    assert (entry.actor, entry.trigger_type) == (f"admin:{settings.admin_username}", "manual")
 
 
 async def test_faded_memories_rank_below_strong_ones(

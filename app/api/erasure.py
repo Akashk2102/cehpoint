@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.dependencies import ErasureDep
+from app.api.security import AnyCaller, WritingCaller
 from app.schemas.erasure import (
     CertificateFacts,
     CertificateResponse,
@@ -40,16 +41,17 @@ def describe(erasure: Erasure) -> ErasureResponse:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Permanently forget a person")
-async def erase(body: ErasureCreate, service: ErasureDep) -> ErasureResponse:
+async def erase(body: ErasureCreate, service: ErasureDep, caller: WritingCaller) -> ErasureResponse:
     """Deletes the person and all their events, embeddings, summaries and source links in one
     transaction, then issues a Deletion Certificate. **This cannot be undone.** If any step fails,
     nothing is deleted."""
-    return describe(await service.erase(body, actor="api"))
+    return describe(await service.erase(body, actor=caller.actor))
 
 
 @router.get("", summary="List past erasures, newest first")
 async def list_erasures(
     service: ErasureDep,
+    _: AnyCaller,
     subject_ref: Annotated[
         SubjectRef | None, Query(description="Only erasures of this person.")
     ] = None,
@@ -61,5 +63,5 @@ async def list_erasures(
 
 
 @router.get("/{erasure_id}", summary="Show one erasure and its certificate")
-async def get_erasure(erasure_id: uuid.UUID, service: ErasureDep) -> ErasureResponse:
+async def get_erasure(erasure_id: uuid.UUID, service: ErasureDep, _: AnyCaller) -> ErasureResponse:
     return describe(await service.get(erasure_id))

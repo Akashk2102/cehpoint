@@ -11,7 +11,7 @@ pip install ./sdk
 ```python
 from agent_memory import MemoryClient, NotFoundError
 
-with MemoryClient("http://127.0.0.1:8000") as memory:
+with MemoryClient("http://127.0.0.1:8000", api_key="amk_...") as memory:
     memory.remember(
         "client-501",
         "Please speak to me in Hindi from now on.",
@@ -32,6 +32,9 @@ with MemoryClient("http://127.0.0.1:8000") as memory:
         print("Nothing is stored about this person any more.")
 ```
 
+Create the key in the Admin Console under **Agent API keys**. Without `api_key`, the client reads the
+environment variable `MEMORY_API_KEY`. Only `health()` works without a key.
+
 `AsyncMemoryClient` has the same methods, used with `async with` and `await`.
 
 | Method | What it does |
@@ -46,5 +49,7 @@ with MemoryClient("http://127.0.0.1:8000") as memory:
 | `list_erasures(subject_ref=None)`, `get_erasure(id)` | Reads past erasures and certificates. |
 
 **Errors.** All inherit from `MemoryApiError`, which has `status_code` and `detail`:
-`NotFoundError` (404), `InvalidRequestError` (422) and `ServiceUnavailableError` (no answer, or 503).
+`AuthenticationError` (401, no valid key), `PermissionDeniedError` (403, key revoked or expired),
+`NotFoundError` (404), `InvalidRequestError` (422), `RateLimitError` (429, with `retry_after` in seconds)
+and `ServiceUnavailableError` (no answer, or 503).
 Requests are not repeated automatically, because repeating a `remember` could save it twice.

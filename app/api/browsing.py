@@ -1,9 +1,10 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies import BrowsingDep
+from app.api.security import require_admin
 from app.schemas.browsing import (
     AuditPage,
     AuditTrigger,
@@ -13,7 +14,7 @@ from app.schemas.browsing import (
 )
 from app.schemas.memory import Name
 
-router = APIRouter(prefix="/api/v1", tags=["browsing"])
+router = APIRouter(prefix="/api/v1", tags=["browsing"], dependencies=[Depends(require_admin)])
 
 Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]

@@ -22,6 +22,8 @@ from app.services.embedder import Embedder
 from app.services.memory_writer import MemoryWriter
 from scripts.generate_synthetic_data import DEFAULT_OUTPUT
 
+SOURCE = "synthetic"
+
 
 def to_events(subject: dict[str, Any], now: datetime) -> list[EventCreate]:
     return [
@@ -31,7 +33,7 @@ def to_events(subject: dict[str, Any], now: datetime) -> list[EventCreate]:
             category=event["category"],
             content=event["content"],
             metadata={"dataset_key": event["key"]},
-            source="synthetic",
+            source=SOURCE,
             session_id=event["session_id"],
             importance=event["importance"],
             occurred_at=now - timedelta(minutes=event["minutes_ago"]),

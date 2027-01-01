@@ -7,8 +7,9 @@ class NotFoundError(MemoryServiceError):
 
 
 class UnknownCategoryError(MemoryServiceError):
-    def __init__(self, category: str, known: list[str]) -> None:
-        super().__init__(f"Unknown category '{category}'. Use one of: {', '.join(sorted(known))}.")
+    def __init__(self, known: list[str]) -> None:
+        # What was sent is not repeated, because it could be anything.
+        super().__init__(f"Unknown category. Use one of: {', '.join(sorted(known))}.")
 
 
 class AlreadyExpiredError(MemoryServiceError):
@@ -20,8 +21,8 @@ class AlreadyExpiredError(MemoryServiceError):
 
 
 class PolicyNotFoundError(NotFoundError):
-    def __init__(self, category: str) -> None:
-        super().__init__(f"There is no retention policy for '{category}'.")
+    def __init__(self) -> None:
+        super().__init__("There is no retention policy for this category.")
 
 
 class JobAlreadyRunningError(MemoryServiceError):
@@ -45,3 +46,23 @@ class IdentifyingRequesterError(MemoryServiceError):
             "requested_by contains the person's own name or id. It is kept permanently, so enter "
             "a team or role instead."
         )
+
+
+class NotSignedInError(MemoryServiceError):
+    """The caller did not prove who they are."""
+
+
+class NotAllowedError(MemoryServiceError):
+    """The caller is known, but may not do this."""
+
+
+class ApiKeyNotFoundError(NotFoundError):
+    def __init__(self) -> None:
+        super().__init__("There is no API key with this id or prefix.")
+
+
+class RateLimitedError(MemoryServiceError):
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = retry_after
+        seconds = "1 second" if retry_after == 1 else f"{retry_after} seconds"
+        super().__init__(f"Too many requests. Try again in {seconds}.")

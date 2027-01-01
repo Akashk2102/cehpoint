@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, status
 
 from app.api.dependencies import RecallDep, WriterDep
+from app.api.security import AnyCaller, RecallingCaller, WritingCaller
 from app.schemas.examples import RECALL_EXAMPLES, SAVE_EXAMPLES
 from app.schemas.memory import (
     EventCreate,
@@ -19,8 +20,9 @@ router = APIRouter(prefix="/api/v1", tags=["memory"])
 async def create_event(
     body: Annotated[EventCreate, Body(openapi_examples=SAVE_EXAMPLES)],
     writer: WriterDep,
+    caller: WritingCaller,
 ) -> EventCreated:
-    [saved] = await writer.write([body], actor="api")
+    [saved] = await writer.write([body], actor=caller.actor)
     event = saved.event
     return EventCreated(
         event_id=event.id,
@@ -37,10 +39,11 @@ async def create_event(
 async def recall(
     body: Annotated[RecallRequest, Body(openapi_examples=RECALL_EXAMPLES)],
     service: RecallDep,
+    caller: RecallingCaller,
 ) -> RecallResponse:
-    return await service.recall(body)
+    return await service.recall(body, actor=caller.actor)
 
 
 @router.get("/recall/default-weights", summary="Show the score weights used by default")
-async def default_weights(service: RecallDep) -> ScoreWeights:
+async def default_weights(service: RecallDep, _: AnyCaller) -> ScoreWeights:
     return service.default_weights

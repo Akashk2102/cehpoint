@@ -1,6 +1,6 @@
 # Architecture
 
-This describes what exists on Day 3. API keys and login are not built yet.
+This describes what exists on Day 4.
 
 ## How a memory is saved and recalled
 
@@ -10,6 +10,7 @@ flowchart TB
     console["Admin Console in the browser"]
 
     subgraph service["API service"]
+        access["Check the key or session<br/>and the rate limit"]
         checks["Check the input"]
         embedder["Embedder<br/>all-MiniLM-L6-v2, on the CPU"]
         writer["Memory writer<br/>links replaced facts"]
@@ -25,8 +26,9 @@ flowchart TB
 
     db[("PostgreSQL 16<br/>+ pgvector")]
 
-    agent -->|"POST /api/v1/events"| checks
-    agent -->|"POST /api/v1/recall"| checks
+    agent -->|"X-API-Key"| access
+    console -->|"session cookie"| access
+    access -->|"save, recall"| checks
     checks -->|"text"| embedder
     embedder -->|"memory + vector"| writer
     writer -->|"one transaction"| db
@@ -36,15 +38,15 @@ flowchart TB
     ranking -->|"memories + score parts"| agent
     scheduler --> jobs
     jobs <--> db
-    console --> erasure & browsing & sample
-    sample -->|"SDK, same endpoints"| checks
+    access --> erasure & browsing & sample
+    sample -->|"SDK, its own key"| access
     erasure -->|"one transaction"| db
     browsing --> db
 ```
 
 **Saving** (`app/services/memory_writer.py`)
 
-1. The input is checked. Bad input gets a 422 response that does not repeat the submitted text.
+1. The caller and the input are checked. Bad input gets a 422 response that does not repeat the submitted text.
 2. The text is embedded before a database connection is taken, because it is the slow step.
 3. One transaction saves the person (if new), the event, its embedding and an audit entry. Either all
    of them are saved or none.
@@ -60,6 +62,26 @@ flowchart TB
 4. Each one is scored and ranked. A replaced fact is always placed below its replacement.
 5. A summary and its own source events are not returned together. If the summary ranks first, its
    sources are dropped. If a source ranks first, the summary is dropped.
+6. An audit entry records who asked about whom and how many memories were returned, not the question.
+
+## Access
+
+Each endpoint declares who may use it (`app/api/security.py`): any valid key or session, or only the
+administrator.
+
+- **Agent keys** look like `amk_<10 characters>_<48 characters>`. The first part finds the row in
+  `agent_api_keys`. The whole key is then hashed with the row's own salt (HMAC-SHA256) and compared in
+  constant time. The secret is 192 random bits, so a slow password hash is not needed. An unknown key
+  gets 401. A known key that is revoked or expired gets 403.
+- **Administrator.** The username and password from `.env` are always both compared, in constant time.
+  The session is a cookie with the name and expiry, signed with HMAC-SHA256. The signing key comes from
+  `SESSION_SECRET` and the password, so changing either ends all sessions. The cookie is `HttpOnly` and
+  `SameSite=Lax`, and `Secure` over HTTPS. Requests that change something are refused if their `Origin` is
+  another site, because browsers count other ports of the same computer as the same site.
+- **Console files.** Only the sign-in page and the files it needs are served without a session.
+- **Rate limits** (`app/core/rate_limit.py`) give each caller a bucket that refills evenly. Writes, recalls,
+  sign-in attempts and refused keys are counted separately. Guessing keys from an address never
+  blocks a working key from the same address.
 
 ## The scoring equation
 
@@ -109,8 +131,9 @@ replace a newer one.
 
 ## The jobs
 
-Only one job runs at a time, across all processes. Each run adds a line with its counts to
-`audit_logs`.
+Only one job runs at a time, across all processes. Each run has a row in `job_runs` from the moment it
+starts, with its result, duration and counts, and adds a line to `audit_logs`. If a run was cut off, for
+example by a restart, the next one marks it as interrupted.
 
 **Expiry** deletes events past `expires_at` where the category's `auto_delete` is on. A summary
 contains text from its sources, so a summary with an expired source is deleted as a whole. Its other
@@ -251,6 +274,29 @@ erDiagram
         int summaries_deleted
         text content_hash
     }
+    agent_api_keys {
+        uuid id PK
+        text agent_name
+        text key_prefix UK
+        text key_salt
+        text key_hash
+        text status
+        timestamptz last_used_at
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    job_runs {
+        uuid id PK
+        text job_name
+        text trigger_type
+        text actor
+        text status
+        timestamptz started_at
+        timestamptz finished_at
+        float duration_ms
+        jsonb counts
+        text error
+    }
     audit_logs {
         bigint id PK
         text action
@@ -288,5 +334,10 @@ The audit trigger stops normal commands. It cannot stop a database administrator
 - **Long text.** Up to 2,000 characters are stored and returned in full, but the model reads only
   the first 256 tokens, or roughly 200 words. Anything later does not affect matching. Save long
   documents as several events.
-- **No memory content in logs.** Request logs hold the method, path, status and duration. Audit
-  entries hold ids and categories.
+- **No memory content in logs.** Request logs hold the address pattern, never the address itself,
+  because someone could put a name in it. Errors are logged by type and place, without their message,
+  because that can repeat stored data. Libraries log warnings only, whatever `LOG_LEVEL` says. Audit
+  entries hold ids, names of agents, categories and counts.
+- **Reset is not erasure.** `scripts/reset.py` deletes sample and demo people through the same foreign
+  keys, but issues no certificate. A person counts as a sample only if they have a sample id and sample
+  events, or if the sample agent wrote everything about them.

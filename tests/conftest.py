@@ -14,11 +14,16 @@ from app.db.session import SessionFactory, create_engine, create_session_factory
 from app.main import create_app
 from scripts.temporary_database import temporary_database
 
+LIMITS = ("rate_limit_writes", "rate_limit_recalls", "rate_limit_auth")
+
 
 @pytest.fixture(scope="session")
 async def settings() -> AsyncIterator[Settings]:
     async with temporary_database(get_settings(), "memory_test") as settings:
-        yield settings
+        # The tests send more requests per minute than any agent would. test_rate_limits.py has its
+        # own limits.
+        high = {name: 1_000_000 for name in LIMITS}
+        yield settings.model_copy(update=high)
 
 
 @pytest.fixture(scope="session")
@@ -46,9 +51,42 @@ async def app(settings: Settings) -> AsyncIterator[FastAPI]:
         yield app
 
 
+def connect(app: FastAPI, **options: Any) -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app), base_url="http://test", **options)
+
+
+async def sign_in(client: AsyncClient, settings: Settings) -> Response:
+    credentials = {
+        "username": settings.admin_username,
+        "password": settings.admin_password.get_secret_value(),
+    }
+    return await client.post("/api/v1/admin/session", json=credentials)
+
+
 @pytest.fixture(scope="session")
-async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
-    async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
+async def client(app: FastAPI, settings: Settings) -> AsyncIterator[AsyncClient]:
+    """Signed in as the administrator, like the Admin Console."""
+    async with connect(app) as client:
+        assert (await sign_in(client, settings)).status_code == 200
+        yield client
+
+
+@pytest.fixture
+async def visitor(app: FastAPI) -> AsyncIterator[AsyncClient]:
+    """Somebody with neither a session nor a key."""
+    async with connect(app) as client:
+        yield client
+
+
+@pytest.fixture(scope="session")
+async def agent_key(app: FastAPI) -> str:
+    return (await app.state.agent_keys.create("test-agent", None, "test")).secret
+
+
+@pytest.fixture
+async def agent_client(app: FastAPI, agent_key: str) -> AsyncIterator[AsyncClient]:
+    """An agent with its own API key."""
+    async with connect(app, headers={"X-API-Key": agent_key}) as client:
         yield client
 
 

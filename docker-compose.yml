@@ -9,9 +9,18 @@ x-app: &app
     POSTGRES_HOST: db
     POSTGRES_PORT: "5432"
     POSTGRES_USER: ${POSTGRES_USER:-memory}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - see step 2 of the README}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run the setup script first - see step 2 of the README}
     POSTGRES_DB: ${POSTGRES_DB:-memory}
-    FINGERPRINT_KEY: ${FINGERPRINT_KEY:?Set FINGERPRINT_KEY in .env - see step 2 of the README}
+    FINGERPRINT_KEY: ${FINGERPRINT_KEY:?Run the setup script first - see step 2 of the README}
+    ADMIN_USERNAME: ${ADMIN_USERNAME:?Run the setup script first - see step 2 of the README}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run the setup script first - see step 2 of the README}
+    SESSION_SECRET: ${SESSION_SECRET:?Run the setup script first - see step 2 of the README}
+    SESSION_HOURS: ${SESSION_HOURS:-8}
+    SAMPLE_AGENT_API_KEY: ${SAMPLE_AGENT_API_KEY:?Run the setup script first - see step 2 of the README}
+    RATE_LIMIT_WRITES: ${RATE_LIMIT_WRITES:-120}
+    RATE_LIMIT_RECALLS: ${RATE_LIMIT_RECALLS:-240}
+    RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-10}
+    JOB_INTERVAL_HOURS: ${JOB_INTERVAL_HOURS:-24}
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     WEIGHT_MEANING: ${WEIGHT_MEANING:-0.55}
     WEIGHT_RECENCY: ${WEIGHT_RECENCY:-0.20}
@@ -24,13 +33,17 @@ x-app: &app
   # Lets the containers reach Ollama on this computer, on Linux too.
   extra_hosts:
     - "host.docker.internal:host-gateway"
+  security_opt:
+    - no-new-privileges:true
 
 services:
   db:
     image: pgvector/pgvector:1.0.0-pg16
+    # Keeps stored values out of the database's own error log.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_parameter_max_length_on_error=0"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-memory}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - see step 2 of the README}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run the setup script first - see step 2 of the README}
       POSTGRES_DB: ${POSTGRES_DB:-memory}
     volumes:
       - db-data:/var/lib/postgresql/data
@@ -54,7 +67,7 @@ services:
       migrate:
         condition: service_completed_successfully
     ports:
-      # The API has no login yet, so it is reachable from this computer only.
+      # Reachable from this computer only: over a network, passwords and keys would not be encrypted.
       - "127.0.0.1:${API_PORT:-8000}:8000"
     healthcheck:
       test:
@@ -71,7 +84,7 @@ services:
   scheduler:
     <<: *app
     # Runs expiry, decay and consolidation when it starts, then once per interval.
-    command: ["python", "-m", "scripts.run_jobs", "all", "--every-hours", "${JOB_INTERVAL_HOURS:-24}"]
+    command: ["python", "-m", "scripts.run_jobs", "all", "--scheduled"]
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -2,9 +2,12 @@
 
 from agent_memory.client import AsyncMemoryClient, MemoryClient
 from agent_memory.errors import (
+    AuthenticationError,
     InvalidRequestError,
     MemoryApiError,
     NotFoundError,
+    PermissionDeniedError,
+    RateLimitError,
     ServiceUnavailableError,
 )
 from agent_memory.models import (
@@ -22,6 +25,7 @@ from agent_memory.models import (
 
 __all__ = [
     "AsyncMemoryClient",
+    "AuthenticationError",
     "DeletionCertificate",
     "Erasure",
     "ErasurePage",
@@ -31,7 +35,9 @@ __all__ = [
     "MemoryApiError",
     "MemoryClient",
     "NotFoundError",
+    "PermissionDeniedError",
     "Policy",
+    "RateLimitError",
     "RecallResult",
     "SavedEvent",
     "ScoreParts",

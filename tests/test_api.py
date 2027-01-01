@@ -24,7 +24,7 @@ async def test_health_reports_every_part(client: AsyncClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == body["database"] == "ok"
-    assert body["schema_version"] == "0002"
+    assert body["schema_version"] == "0003"
     assert body["pgvector_version"]
 
 

@@ -46,7 +46,7 @@ class PolicyService:
     async def _find(session: AsyncSession, category: str, *, lock: bool = False) -> RetentionPolicy:
         policy = await session.get(RetentionPolicy, category, with_for_update=lock or None)
         if policy is None:
-            raise PolicyNotFoundError(category)
+            raise PolicyNotFoundError
         return policy
 
     @staticmethod

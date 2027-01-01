@@ -1,5 +1,6 @@
 """The normal and the asyncio client. They have the same methods."""
 
+import os
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Self, TypeVar
@@ -23,6 +24,12 @@ T = TypeVar("T")
 
 DEFAULT_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 30.0
+API_KEY_VARIABLE = "MEMORY_API_KEY"
+
+
+def _headers(api_key: str | None) -> dict[str, str]:
+    key = api_key or os.environ.get(API_KEY_VARIABLE)
+    return {"X-API-Key": key} if key else {}
 
 
 def _no_answer(error: httpx.TransportError) -> ServiceUnavailableError:
@@ -32,6 +39,7 @@ def _no_answer(error: httpx.TransportError) -> ServiceUnavailableError:
 class MemoryClient:
     """Use it with `with`, or call `close()` when done.
 
+    Without `api_key`, the key is read from the environment variable `MEMORY_API_KEY`.
     `transport` replaces the network connection, for example with `httpx.MockTransport` in tests.
     """
 
@@ -39,10 +47,13 @@ class MemoryClient:
         self,
         base_url: str = DEFAULT_URL,
         *,
+        api_key: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._http = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
+        self._http = httpx.Client(
+            base_url=base_url, headers=_headers(api_key), timeout=timeout, transport=transport
+        )
 
     def __enter__(self) -> Self:
         return self
@@ -176,6 +187,7 @@ class MemoryClient:
 class AsyncMemoryClient:
     """Use it with `async with`, or call `aclose()` when done.
 
+    Without `api_key`, the key is read from the environment variable `MEMORY_API_KEY`.
     `transport` replaces the network connection, for example with `httpx.ASGITransport` in tests.
     """
 
@@ -183,10 +195,13 @@ class AsyncMemoryClient:
         self,
         base_url: str = DEFAULT_URL,
         *,
+        api_key: str | None = None,
         timeout: float = DEFAULT_TIMEOUT,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._http = httpx.AsyncClient(base_url=base_url, timeout=timeout, transport=transport)
+        self._http = httpx.AsyncClient(
+            base_url=base_url, headers=_headers(api_key), timeout=timeout, transport=transport
+        )
 
     async def __aenter__(self) -> Self:
         return self
